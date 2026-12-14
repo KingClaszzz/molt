@@ -168,7 +168,7 @@ During a notice period users can read what the successor changes. The status
 page reads both versions' source from the chain with `vm/qfile` and shows a
 line diff.
 
-![Status page: line diff between jar/v1 and jar/v2](docs/screens/diff.png)
+![Status page: line diff between jar/v0 and jar/v1](docs/screens/diff.png)
 
 These screenshots come from a local node running the same code as Onyx, after
 [`scripts/rehearse.sh`](scripts/rehearse.sh) ran the demo.
