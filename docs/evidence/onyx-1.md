@@ -157,3 +157,49 @@ EVENTS:     []
 TX HASH:    XsRc2katj68HQ542zOg4mT1zQtnZvJKv59QUVioGRmg=
 ```
 
+
+## redeploy jar/v0, v1, v2 (2026-12-14T01:58Z)
+
+The deposit command on each page names the chain it runs on (runtime.ChainID), so it is right on mainnet too.
+
+### addpkg gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v0
+
+```
+GAS USED:   13653882
+HEIGHT:     1844059
+EVENTS:     []
+TX HASH:    Vz5VXCrqLHAIkHpnMM+zzz5kx0YQx0y7fqqPZhjzrIw=
+```
+
+### addpkg gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v1
+
+```
+GAS USED:   57381909
+HEIGHT:     1844061
+EVENTS:     []
+TX HASH:    aPMosy3XxIbmP/HpHKGvpUV3RFEtgYeKDYcpTMjsYGE=
+```
+
+### addpkg gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v2
+
+```
+GAS USED:   26562322
+HEIGHT:     1844063
+EVENTS:     []
+TX HASH:    Yoi1Yc+uvMCuHgBvsR9s8lNrt12eODLkVvrfGt5Br/k=
+```
+
+
+## redeploy jar/v2 (2026-12-14T02:05Z)
+
+Fixes a typo in the package comment.
+
+### addpkg gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v2
+
+```
+GAS USED:   26566942
+HEIGHT:     1844181
+EVENTS:     []
+TX HASH:    rPvD+x6Y3/A/UuF5v7+1c6fucIYiBw0d2ENg+GB0lxw=
+```
+

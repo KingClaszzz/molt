@@ -124,8 +124,8 @@ func text(r any) string {
 // gnokey maketx call \
 //   -pkgpath gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v2 \
 //   -func Deposit -args "my note" -send 1000000ugnot \
-//   -gas-fee 1000000ugnot -gas-wanted 20000000 -broadcast \
-//   -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 \
+//   -gas-fee 100000ugnot -gas-wanted 20000000 -broadcast \
+//   -chainid  -remote 127.0.0.1:26657 \
 //   YOURKEY
 // ```
 //

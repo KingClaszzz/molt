@@ -394,7 +394,18 @@ func depositCommand() string {
 	return "```\ngnokey maketx call \\\n" +
 		"  -pkgpath " + self + " \\\n" +
 		"  -func Deposit -args \"my note\" -send 1000000ugnot \\\n" +
-		"  -gas-fee 1000000ugnot -gas-wanted 20000000 -broadcast \\\n" +
-		"  -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 \\\n" +
+		"  -gas-fee 100000ugnot -gas-wanted 20000000 -broadcast \\\n" +
+		"  -chainid " + runtime.ChainID() + " -remote " + remote() + " \\\n" +
 		"  YOURKEY\n```\n\n"
+}
+
+// remote is the public RPC of the chain this realm runs on.
+func remote() string {
+	switch runtime.ChainID() {
+	case "gnoland-1":
+		return "https://rpc.gno.land:443"
+	case "onyx-1":
+		return "https://rpc.onyx.testnets.gno.land:443"
+	}
+	return "127.0.0.1:26657"
 }

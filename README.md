@@ -1,15 +1,138 @@
-# Molt
+<p align="center"><img src="brand/logo.svg" width="96" alt="Molt logo"></p>
+
+<h1 align="center">Molt</h1>
+
+<p align="center">Move a Gno realm's records and coins to its next version, and have the chain check that nothing was lost before the new version opens.</p>
+
+<p align="center"><a href="web/index.html"><b>Status page</b></a> · <a href="docs/DESIGN.md">Design and threat model</a> · <a href="docs/evidence/">Evidence</a> · <a href="https://onyx.testnets.gno.land/p/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/molt/v0">Package on Onyx</a> · <a href="https://github.com/gnolang/gno/issues/1835">gnolang/gno#1835</a></p>
+
+Built for the Gnome Tavern hackathon on gno.land. The demo is staged with our
+own test keys; see [What is staged](#what-is-staged).
+
+![Molt status page](docs/screens/hero.png)
+
+## Where it runs
+
+| Network | State |
+|---|---|
+| Local node (`gnodev`) | The whole demo runs end to end: 30 transactions, every one with the outcome it was meant to have. Log: [`docs/evidence/dev.md`](docs/evidence/dev.md) |
+| Onyx testnet (`onyx-1`) | All five packages are deployed and waiting for Onyx's package checker (GPAS) to enable them. The checker has been stopped for every submitter since 12 Dec 05:11 UTC ([gnolang/gno#6527](https://github.com/gnolang/gno/issues/6527)). Deploy log: [`docs/evidence/onyx-1.md`](docs/evidence/onyx-1.md) |
+| gno.land mainnet (`gnoland-1`) | Not deployed yet. The scripts are ready (`CHAIN=mainnet`); deploying costs about 17 GNOT, mostly storage |
+
+## What it does
 
 A Gno realm can't be changed after it's deployed. Its next version is a new
 package path, and that path starts empty. Molt is a `/p/` package that moves
 the old version's records and coins into the new one, on today's chain, with
 no VM change.
 
-The new version can't open until the old version's record count, digest and
-coins match what the new version reports it stored and received. That catches a successor that loses data by
-mistake. A successor written to lie is a matter for people, not code: its
-code must be on chain before the notice period starts, so users can read it
-and leave first.
+The old version holds a `molt.Source` and the new one a `molt.Sink`. The old
+version announces its successor. The successor checks in from its own code,
+which starts a notice period so users can read that code and leave. Then
+anyone copies the records across in batches and calls `Finish`. `Finish`
+moves the coins and compares the old version's count, digest and coins with
+what the new version reports it stored and received. One mismatch reverts
+the transaction and the old version keeps everything. If a move stalls,
+anyone can reopen the old version after a deadline.
+
+That catches a successor that loses data by mistake. A successor written to
+lie can skip the check; the defense there is that its code is on chain before
+the notice starts. See [Limits](#limits).
+
+## Who does what
+
+| Party | What it does | Calls |
+|---|---|---|
+| Old version's admin | Names one successor and says in one line what changes. Can cancel; cancelling after the copy started burns that successor | `Announce`, `Cancel` on the old version |
+| Successor realm | Checks in from its own code, stores each record through its own `Put` and reads it back through its own `Get` | `CheckIn`, `Export`, `Seal` on the old version, from its code |
+| Anyone | Runs the move once the notice is over, or reopens a stalled move after the deadline | `Ready`, `Pull`, `Finish` on the new version; `Thaw` on the old one |
+| Users | Keep using the old version during the notice, or withdraw and leave | the app's own functions |
+
+Nobody has to trust whoever runs `Pull` and `Finish`. They can only move what
+the old version exports to the successor it announced, and the successor
+checks it.
+
+## How the pieces connect
+
+```mermaid
+flowchart LR
+  Admin(["v0 admin"])
+  Anyone(["anyone"])
+  Users(["users"])
+  subgraph chain["gno.land"]
+    subgraph v0["r/.../jar/v0"]
+      Src["molt.Source<br/>live, announced, frozen, moved"]
+    end
+    subgraph v1["r/.../jar/v1"]
+      Snk["molt.Sink<br/>pending, importing, open"]
+      Src1["molt.Source<br/>for v2"]
+    end
+    Pkg["p/.../molt/v0<br/>codec, digest, checks"]
+  end
+  Admin -- "Announce(v1)" --> Src
+  Anyone -- "Ready, Pull, Finish" --> v1
+  Anyone -- "Thaw after the deadline" --> Src
+  Users -- "Deposit, Withdraw" --> v0
+  v1 -- "CheckIn, Export, Seal" --> Src
+  Src -- "coins at Seal" --> v1
+  Snk -. uses .-> Pkg
+  Src -. uses .-> Pkg
+```
+
+A realm can hold a Sink and a Source at once, so moves chain: v0 → v1 → v2.
+A realm can't announce its own move while it is still moving in.
+
+## One move, step by step
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant A as v0 admin
+  participant V0 as jar/v0 (Source)
+  participant V1 as jar/v1 (Sink)
+  participant K as anyone
+  A->>V0: Announce(v1, "adds savings goals")
+  K->>V1: Ready
+  V1->>V0: CheckIn (from v1's code)
+  Note over V0: notice period starts (30 blocks in the demo)
+  K->>V1: Pull(50)
+  V1->>V0: Export(50)
+  Note over V0: the first export freezes v0
+  V0-->>V1: the next records, folded into v0's digest
+  Note over V1: Put each record, read it back with Get in v0's format, fold it into v1's digest
+  K->>V1: Finish
+  V1->>V0: Seal
+  V0-->>V1: count, digest, coins (sent in the same transaction)
+  Note over V1: five checks, then open
+```
+
+### What `Finish` checks
+
+`Finish` panics on the first failed check, which reverts the seal and the
+coin transfer with it:
+
+1. the count v0 sealed equals the number of records v1 ingested (`molt: record count mismatch`);
+2. the number of records v1's storage holds now equals that count, so a later `Put` can't have dropped one (`molt: record count mismatch`, "held N");
+3. the digest v0 sealed equals the digest v1 built from what it read back (`molt: digest mismatch`);
+4. v1's balance went up by exactly the coins v0 sealed (`molt: coins received do not match coins sent`);
+5. what v1 now owes its users equals those coins (`molt: coins received do not match the realm's escrow`).
+
+Then v1 opens and its page shows the receipt: records, coins and digest.
+
+### What is refused before that
+
+- `Announce` from anyone but the admin, to a path with markup in it, to a
+  successor that was burned, or while the realm is still moving in.
+- `CheckIn` from any realm but the announced successor, or twice.
+- `Export` before the check-in, during the notice, from any caller but the
+  successor, with a batch over 100, or after the deadline.
+- Every write to the old version once it is frozen or moved, and every write
+  to the new version before it opens.
+- `Thaw` before the deadline. The deadline is a fixed number of blocks after
+  the freeze plus one block per 100 records, so filling the realm with small
+  records during the notice can't make the copy too long to finish.
+
+## How it compares
 
 | | Copy with a script | Proxy (as in `r/gov/dao`) | VM migration ([#6253](https://github.com/gnolang/gno/pull/6253)) | Molt |
 |---|---|---|---|---|
@@ -19,44 +142,36 @@ and leave first.
 | Checked that nothing was lost | no | no copy is made | no copy is made | count, digest and coins, before the new version opens |
 | If the move fails halfway | two half-filled realms | n/a | n/a | nothing changes; after a deadline anyone can reopen the old version |
 
-## On Onyx
+## Screenshots
 
-| Path | What it is |
-|---|---|
-| [`p/.../molt/v0`](https://onyx.testnets.gno.land/p/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/molt/v0) | the package |
-| [`r/.../jar/v0`](https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v0) | a savings jar, first version |
-| [`r/.../jarbug/v1`](https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jarbug/v1) | a broken successor: it cuts long notes, so Molt refuses it |
-| [`r/.../jar/v1`](https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v1) | the working successor: adds savings goals, took over v0 |
-| [`r/.../jar/v2`](https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v2) | the next one: v1 has announced it, and the move is left for you |
+The broken successor. `jarbug/v1` cut a note to 16 bytes while it copied it.
+Its `Finish` failed with a digest mismatch, v0 was thawed, and the page shows
+each note as v0 held it next to how jarbug stored it.
 
-The namespace is `g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q`. Every
-transaction of the demo, including the calls that were meant to fail, is in
-[`docs/evidence/onyx-1.md`](docs/evidence/onyx-1.md) with its block and hash.
-[`web/index.html`](web/index.html) is a status page that reads all four
-realms from the Onyx RPC in the browser, and shows a line diff between any
-two versions, so you can see what a successor changes before it moves.
+![jarbug/v1 on gnoweb: stopped, with the cut note next to the original](docs/screens/realm-jarbug.png)
 
-## Try it: finish the v1 → v2 move yourself
+The working successor after the move. v1 shows what came over and the digest
+it matched, and warns that it is itself moving to v2.
 
-v1 has announced v2, v2 has checked in, and the notice period is over.
-Unless someone got there first, nobody has run the move. You need an Onyx key
-with a few GNOT for gas.
+![jar/v1 on gnoweb: the receipt and the notice for v2](docs/screens/realm-v1.png)
 
-1. Optional: open a jar in v1 first, so your own jar moves with the others.
-   ```
-   gnokey maketx call -pkgpath gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v1 \
-     -func Deposit -args "moving to v2" -send 1000000ugnot \
-     -gas-fee 1000000ugnot -gas-wanted 20000000 -broadcast \
-     -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 YOURKEY
-   ```
-2. Copy the jars: call `Pull` on `jar/v2` (its page has the form).
-3. Call `Finish` on `jar/v2`. It checks the copy against v1 and opens v2.
-4. Open v1: it says it moved, with a digest. v2 shows the same digest and
-   your jar, with the new "last change" column.
+The old version after the move: read-only, pointing to v1.
 
-If you call `Pull` and stop there, v1 stays frozen and anyone can carry on
-with `Pull` and `Finish`. If nobody finishes within 2,400 blocks (about 2.4
-hours on Onyx), anyone can thaw v1 and v2 is burned for good.
+![jar/v0 on gnoweb: moved, read-only](docs/screens/realm-v0.png)
+
+The status page reads `Move()` from each realm and shows where each move
+stands.
+
+![Status page: the four realms and their state](docs/screens/live.png)
+
+During a notice period users can read what the successor changes. The status
+page reads both versions' source from the chain with `vm/qfile` and shows a
+line diff.
+
+![Status page: line diff between jar/v1 and jar/v2](docs/screens/diff.png)
+
+These screenshots come from a local node running the same code as Onyx, after
+[`scripts/rehearse.sh`](scripts/rehearse.sh) ran the demo.
 
 ## The problem
 
@@ -81,54 +196,75 @@ complete and that every coin arrived. Issue
 [gnolang/gno#1835](https://github.com/gnolang/gno/issues/1835) asks for state
 migration.
 
-## How a move works
+## Proof
 
-The old version holds a `molt.Source`, the new one a `molt.Sink`.
+- **The whole demo on a local node**: 30 transactions, including the 14 calls
+  that were meant to fail, each with its block, hash and gas, in
+  [`docs/evidence/dev.md`](docs/evidence/dev.md). Among them:
+  `jarbug/v1.Finish` refused with `molt: digest mismatch`, a re-announce of
+  the burned jarbug refused, v1 trying to move out before it opened refused,
+  and the real move from v0 to v1: 3 jars and 8.5 GNOT, with matching digests.
+- **Tests**: 24 unit tests in `p/molt/v0` (codec, digest, every state change
+  and refusal, randomized moves, the growing deadline, escaping) and 7
+  filetests (the full move, the refusals, every page state, the broken
+  successor, the thaw, a stopped successor with escaped notes, and
+  v0 → v1 → v2). CI runs them with lint and format checks on every push.
+- **On Onyx**, the latest upload of each package:
 
-1. **`Announce`** on v0, by its admin: names the successor and says in one
-   line what changes.
-2. **Check-in**: the successor calls v0 from its own code (`Ready` in the
-   jar realms, anyone can trigger it). A realm that isn't private can't
-   change once deployed, so from here on the code users review is the code
-   that will run. The notice period starts now, not at the announcement.
-3. **Notice period**: users read the new code at `<path>$source` and can
-   leave. Copying is refused until it ends.
-4. **`Pull(max)`** on v1, by anyone: v1 takes the next records from v0,
-   stores them, and reads each one back through its own `Get`, in v0's
-   format. The first pull freezes v0.
-5. **`Finish`** on v1, by anyone: v0 seals its count and digest and sends
-   its coins. v1 checks the count, the number of records it actually holds,
-   the digest, the coins that arrived and what it now owes its users. One
-   mismatch reverts the whole transaction, and v0 keeps everything.
-6. **`Thaw`** on v0, by anyone, after the deadline: if a move stalls, v0
-   reopens. That successor is burned and can never be announced again.
+| Package | Height | Transaction |
+|---|---|---|
+| [`p/.../molt/v0`](https://onyx.testnets.gno.land/p/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/molt/v0) | 1799961 | `JrYpUm40ZsPAhISD2oo8endslhNcGwlg9OLURpDhiLk=` |
+| [`r/.../jar/v0`](https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v0) | 1844059 | `Vz5VXCrqLHAIkHpnMM+zzz5kx0YQx0y7fqqPZhjzrIw=` |
+| [`r/.../jarbug/v1`](https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jarbug/v1) | 1799970 | `VmaCCsxMYDUGvmxHWddNIk+vnV6xI7y2V7aZ7ZXdngs=` |
+| [`r/.../jar/v1`](https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v1) | 1844061 | `aPMosy3XxIbmP/HpHKGvpUV3RFEtgYeKDYcpTMjsYGE=` |
+| [`r/.../jar/v2`](https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v2) | 1844181 | `rPvD+x6Y3/A/UuF5v7+1c6fucIYiBw0d2ENg+GB0lxw=` |
 
-A realm can hold a Sink and a Source, so moves chain: v0 → v1 → v2. A realm
-can't announce its own move while it is still moving in.
+The namespace is `g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q`.
 
-Design, digest and threat model: [`docs/DESIGN.md`](docs/DESIGN.md).
+## What is staged
 
-## The demo on Onyx
+The jar realms are a demo app written for this project. The jars belong to
+three test keys we control (`demo-alice`, `demo-bob`, `demo-carol`), and the
+admin is our deploy key. No one else's coins are involved. `jarbug/v1` is
+broken on purpose: its `Put` cuts notes to 16 bytes. The calls that must fail
+are sent without simulation, so they land in blocks and fail there.
 
-The demo is staged: the jars belong to three test keys we control
-(`demo-alice`, `demo-bob`, `demo-carol`), and the admin is our deploy key.
-No one else's coins are involved. [`scripts/demo.sh`](scripts/demo.sh) runs
-it in steps:
+[`scripts/demo.sh`](scripts/demo.sh) runs the demo in steps:
 
 1. Three keys open jars in v0.
-2. The admin announces `jarbug/v1`, a successor whose `Put` cuts notes to 16
-   bytes. It checks in, waits out the notice and copies v0. Its `Finish`
-   fails with `molt: digest mismatch`. v0 stays frozen, and a withdrawal is
-   refused.
+2. The admin announces `jarbug/v1`. It checks in, waits out the notice and
+   copies v0. Its `Finish` fails with `molt: digest mismatch`. v0 stays
+   frozen, and a withdrawal is refused.
 3. After the deadline, anyone thaws v0. Announcing `jarbug/v1` again is
-   refused: it is burned. Its page shows each note as v0 held it next to how
-   jarbug stored it.
-4. The admin announces `jar/v1`, and it checks in. Calls that must fail are
-   sent to the chain anyway, without simulation, so they land in blocks and
-   fail there. One of them is v1 trying to announce v2 before v1 has opened.
+   refused: it is burned.
+4. The admin announces `jar/v1`, and it checks in. Six calls that must fail
+   are sent anyway.
 5. After the notice, `jar/v1` pulls and finishes. v0 refuses every write and
    its page points to v1. Bob withdraws and sets a goal in v1.
-6. v1 announces v2, and v2 checks in. The rest is the "Try it" section.
+6. v1 announces v2, and v2 checks in. The rest is left for visitors.
+
+## Try it: finish the v1 → v2 move yourself
+
+Once the demo has run on a network, v1 has announced v2 and v2 has checked
+in, and nobody on our side runs the move. You need a key on that network with
+a few GNOT. The commands below are for Onyx; the status page shows them for
+the network it reads.
+
+1. Optional: open a jar in v1 first, so your own jar moves with the others.
+   ```
+   gnokey maketx call -pkgpath gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v1 \
+     -func Deposit -args "moving to v2" -send 1000000ugnot \
+     -gas-fee 100000ugnot -gas-wanted 20000000 -broadcast \
+     -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 YOURKEY
+   ```
+2. Copy the jars: call `Pull` on `jar/v2` (its page has the form).
+3. Call `Finish` on `jar/v2`. It checks the copy against v1 and opens v2.
+4. Open v1: it says it moved, with a digest. v2 shows the same digest and
+   your jar, with the new "last change" column.
+
+If you call `Pull` and stop there, v1 stays frozen and anyone can carry on
+with `Pull` and `Finish`. If nobody finishes within 2,400 blocks (about 2.4
+hours), anyone can thaw v1 and v2 is burned for good.
 
 ## Use it in your realm
 
@@ -163,7 +299,7 @@ func init(cur realm) {
 	src = molt.NewSource(0, cur, exporter{}, snk, noticeBlocks, deadlineBlocks) // for its own successor
 }
 
-func Ready(cur realm)          { jarv0.CheckIn(cross(cur)) }
+func Ready(cur realm) { jarv0.CheckIn(cross(cur)) }
 func Pull(cur realm, max int) int {
 	return snk.Ingest(0, cur, jarv0.Export(cross(cur), max))
 }
@@ -176,6 +312,10 @@ It calls `snk.AssertLive()` in every user-facing write.
 [`r/jar/v0`](r/jar/v0/jar.gno), [`r/jar/v1`](r/jar/v1/jar.gno) and
 [`r/jar/v2`](r/jar/v2/jar.gno) are complete examples.
 
+Every method of the package that acts for a realm takes a token parameter,
+`(_ int, rlm realm)`, and checks `rlm.IsCurrent()` and the realm's path, the
+same convention as `ExecRlm` in `p/demo/tests`.
+
 `Banner(noun)` on both types returns Markdown for your `Render`, and `JSON()`
 returns the state for clients. The jar realms expose it as `Move()`:
 
@@ -184,43 +324,19 @@ gnokey query vm/qeval -data 'gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q
   -remote https://rpc.onyx.testnets.gno.land:443
 ```
 
-## What Molt does not protect against
+## Layout
 
-- **A successor written to lie.** It can skip the checks in its own `Get`
-  and take the coins at `Seal`. This is the implementation-substitution
-  class in gno's security notes. Molt's answer is timing: the successor's
-  code is on chain before the notice period starts and can't change after,
-  and users can withdraw until the freeze.
-- **A private successor.** A realm marked `private = true` can be redeployed
-  in place by its creator, so its check-in proves less. Don't announce one
-  unless you trust its creator.
-- **Later edits to stored records.** The Sink checks each record as it is
-  stored, and `Finish` checks that the record count still matches. A `Put`
-  that rewrites an earlier record's value without dropping it is not caught.
-- **A deadline that is too short.** Anyone can open many small jars during
-  the notice, and every record must be copied before the deadline. Molt
-  adds one block to the deadline per 100 records, which covers the extra
-  `Pull` calls, but the base deadline still has to leave time for people to
-  show up and run them.
-- **Coins sent straight to the realm** outside `Deposit` aren't in its
-  escrow and stay behind.
-- A realm has to include a `Source` before it is deployed. Only native
-  `ugnot` held in escrow moves with `Seal`; token balances move as records.
-
-## Gas
-
-From a local node with 60 jars ([`docs/evidence/bench-60.md`](docs/evidence/bench-60.md)):
-
-| Call | Gas |
-|---|---|
-| `Pull` | about 1.95M per record, plus about 6.7M per call |
-| `Finish` | 7.6M |
-| `Deposit` | 6.2M to 9.4M |
-| `Announce` | 4.4M to 4.9M |
-
-Storage costs more than gas where it is 100 ugnot per byte, as on mainnet.
-Measured on a local node with that price: deploying the five packages stores
-157 KB (about 15.7 GNOT), and the whole demo stores about 2.5 GNOT more.
+```
+p/molt/v0      the package: Source, Sink, digest, codec, Banner, JSON, tests
+r/jar/v0       demo app, first version
+r/jar/v1       second version: adds goals, takes over v0
+r/jar/v2       third version: shows each jar's last change, takes over v1
+r/jarbug/v1    a successor that cuts notes, so Molt refuses it
+web/           status page, one static HTML file, no build step
+scripts/       setup, checks, local node, deploy, demo, gas bench, data
+docs/          design, data, evidence, screenshots
+brand/         logo
+```
 
 ## Run it
 
@@ -236,28 +352,89 @@ Or with the scripts (WSL or Linux):
 ```
 scripts/setup.sh      # gno v1.8.1 into ~/gno-bin, its source into ~/gno
 scripts/check.sh      # tests, lint and format
-scripts/dev.sh        # local node with the demo keys funded
+scripts/dev.sh        # local node with the demo keys funded, gnoweb on :8888
 scripts/rehearse.sh   # the whole demo on that node, about five minutes
 ```
 
-`CHAIN=onyx` or `CHAIN=mainnet` runs `deploy.sh`, `rehearse.sh` and
-`demo.sh` against Onyx or gno.land mainnet. On mainnet every amount in the
-demo is divided by 10 and fees follow its gas price.
+The status page is one file. Serve `web/` with any static server, for example
+`python -m http.server -d web`. It reads mainnet by default; `?net=onyx`
+reads Onyx.
 
-Tests: 24 unit tests in `p/molt/v0` (codec, digest, every state change and
-refusal, randomized moves) and 7 filetests: the full move, the refusals,
-every page state, the broken successor, the thaw, a stopped successor and
-escaped notes, and v0 → v1 → v2.
+### Deploy your own
 
-## Layout
+1. Create a key with `scripts/newkey.sh` and fund it. The deploy key must own
+   the namespace in the package paths, so replace
+   `g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q` everywhere with your address.
+2. Deploy, in import order. Each transaction goes to
+   `docs/evidence/<chain-id>.md`:
+   ```
+   scripts/deploy.sh                  # Onyx
+   CHAIN=mainnet scripts/deploy.sh    # mainnet: paths are permanent
+   ```
+3. Run the demo with the waits between steps:
+   ```
+   CHAIN=onyx scripts/rehearse.sh
+   ```
+   On mainnet every amount is divided by 10 and fees follow its gas price.
 
-```
-p/molt/v0      the package: Source, Sink, digest, codec, Banner, JSON
-r/jar/v0       demo app, first version
-r/jar/v1       second version: adds goals, takes over v0
-r/jar/v2       third version: shows each jar's last change, takes over v1
-r/jarbug/v1    a successor that cuts notes, so Molt refuses it
-web/           status page, one static file
-scripts/       setup, checks, local node, deploy, demo, gas bench
-docs/          design, data, evidence
-```
+## Gas and storage
+
+From a local node with 60 jars ([`docs/evidence/bench-60.md`](docs/evidence/bench-60.md)):
+
+| Call | Gas |
+|---|---|
+| `Pull` | about 1.95M per record, plus about 6.7M per call |
+| `Finish` | 7.6M |
+| `Deposit` | 6.2M to 9.4M |
+| `Announce` | 4.4M to 4.9M |
+
+Storage costs more than gas where it is 100 ugnot per byte, as on mainnet.
+Measured on a local node with that price: deploying the five packages stores
+157 KB (about 15.7 GNOT), and the whole demo stores about 2.5 GNOT more.
+
+## Gno notes
+
+- New packages on Onyx and mainnet are parked until the package checker
+  (GPAS) enables them. Resubmitting byte-identical code to a parked path is
+  silently ignored ([gnolang/gno#6527](https://github.com/gnolang/gno/issues/6527)),
+  so `deploy.sh` only retries when the account sequence shows the first try
+  did not land.
+- A realm marked `private = true` can be redeployed in place by its creator.
+  None of the Molt realms are private, which is what gives a check-in its
+  meaning.
+- The realm pages print the deposit command for the chain they run on, using
+  `runtime.ChainID()`.
+
+## Limits
+
+- **A successor written to lie.** It can skip the checks in its own `Get`
+  and take the coins at `Seal`. This is the implementation-substitution
+  class in gno's security notes. Molt's answer is timing: the successor's
+  code is on chain before the notice period starts and can't change after,
+  and users can withdraw until the freeze.
+- **A private successor.** It can be redeployed in place, so its check-in
+  proves less. Don't announce one unless you trust its creator.
+- **Later edits to stored records.** The Sink checks each record as it is
+  stored, and `Finish` checks that the record count still matches. A `Put`
+  that rewrites an earlier record's value without dropping it is not caught.
+- **The base deadline still needs room** for people to show up and run
+  `Pull`. Withdrawals are blocked while a move is frozen, for at most the
+  deadline.
+- **Coins sent straight to the realm** outside `Deposit` aren't in its
+  escrow and stay behind. Only native `ugnot` moves with `Seal`; token
+  balances move as records.
+- **A realm has to include a `Source` before it is deployed.** Realms
+  already on chain without one can't use Molt to move out.
+- **No external audit.**
+
+[`docs/DESIGN.md`](docs/DESIGN.md) has the state machine, the digest, the
+codec and the full threat model.
+
+## Credits
+
+- [gno](https://github.com/gnolang/gno): `p/nt/avl`, `p/nt/uassert`,
+  `p/nt/urequire` and `p/nt/testutils`, imported as published on chain.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
