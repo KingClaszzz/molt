@@ -3,291 +3,431 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Molt: move a Gno realm's state to its next version</title>
+<title>Molt: realm upgrades that keep their state</title>
 <meta name="description" content="Molt is a Gno package that moves a realm's records and coins to its next version, and checks on chain that nothing was lost before the new version opens.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Crect width='96' height='96' rx='22' fill='%23030304'/%3E%3Ccircle cx='38' cy='48' r='17' fill='none' stroke='%234d8dff' stroke-width='5'/%3E%3Ccircle cx='58' cy='48' r='17' fill='%2362d0ff'/%3E%3C/svg%3E">
+<script>document.documentElement.classList.add("js")</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root {
-  --bg: #030304; --panel: #08080a; --panel-2: #0e0e11;
-  --fg: #f5f5f7;
-  --fg-2: color-mix(in srgb, var(--fg) 72%, transparent);
-  --fg-3: color-mix(in srgb, var(--fg) 50%, transparent);
-  --fg-4: color-mix(in srgb, var(--fg) 30%, transparent);
+  --bg: #030304; --surface: #0a0a0d; --surface-2: #121217;
+  --fg: #f2f2f5;
+  --fg-2: color-mix(in srgb, var(--fg) 74%, transparent);
+  --fg-3: color-mix(in srgb, var(--fg) 56%, transparent);
   --line: color-mix(in srgb, var(--fg) 9%, transparent);
-  --line-2: color-mix(in srgb, var(--fg) 20%, transparent);
+  --line-2: color-mix(in srgb, var(--fg) 18%, transparent);
   --v0: #4d8dff; --v1: #62d0ff; --v2: #5be49b; --bug: #ff6ad5;
-  --ok: #5be49b; --warn: #ffc857; --bad: #ff5d4f; --bad-text: #ff8a7f;
-  --glass: rgba(6, 6, 8, .78);
-  --ease: cubic-bezier(.4, 0, .2, 1);
+  --ok: #5be49b; --warn: #ffc857; --bad: #ff7a6e;
   --sans: "Inter", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, monospace;
-  --gutter: clamp(20px, 3.5vw, 44px);
+  --wrap: 1200px; --gutter: clamp(20px, 4vw, 48px);
+  --r-out: 14px; --r-in: 9px;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; scroll-padding-top: 96px; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
-a { color: inherit; }
+html, body { overflow-x: clip; }
+html { scroll-behavior: smooth; scroll-padding-top: 88px; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 1rem/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
+a:hover { text-decoration-color: currentColor; }
 ::selection { background: color-mix(in srgb, var(--v1) 35%, transparent); }
-:focus-visible { outline: 1px solid var(--v1); outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--v1); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: .875em; }
+code { color: var(--fg); background: var(--surface-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; overflow-wrap: anywhere; }
+.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 var(--gutter); }
 
-#progress { position: fixed; top: 0; left: 0; height: 2px; width: 0; z-index: 30;
-  background: linear-gradient(90deg, var(--v0), var(--v1), var(--bug)); }
+/* top bar */
+.bar { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 94%, transparent); border-bottom: 1px solid var(--line); }
+.bar .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 1.0625rem; letter-spacing: -.01em; text-decoration: none; }
+.brand svg { width: 22px; height: 22px; flex: none; }
+.bar nav { display: flex; gap: 2px; flex: 1; }
+.bar nav a { position: relative; color: var(--fg-2); text-decoration: none; font-size: .875rem; white-space: nowrap; padding: 6px 10px; transition: color .15s ease; }
+.bar nav a::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 1px; height: 1px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform .25s var(--ease-out); }
+.bar nav a:hover, .bar nav a[aria-current] { color: var(--fg); }
+.bar nav a:hover::after, .bar nav a[aria-current]::after { transform: scaleX(1); }
+.net { display: flex; border: 1px solid var(--line-2); border-radius: var(--r-in); padding: 2px; }
+.net a { font-size: .8125rem; color: var(--fg-3); text-decoration: none; padding: 4px 10px; border-radius: 7px; transition: color .15s ease, transform .16s var(--ease-out); }
+.net a:hover { color: var(--fg); }
+.net a[aria-current] { color: var(--fg); background: var(--surface-2); }
+.btn { display: inline-flex; align-items: center; font: 500 .9375rem var(--sans); text-decoration: none; padding: 10px 18px; border-radius: var(--r-in); border: 1px solid var(--line-2); color: var(--fg); background: transparent; cursor: pointer; transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .16s var(--ease-out); }
+.btn:active, .net a:active, .pairs button:active, .hash:active { transform: scale(.97); }
+.btn.done { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+.btn:hover { border-color: var(--fg-3); background: var(--surface-2); }
+.btn.primary { background: var(--fg); border-color: var(--fg); color: #050506; }
+.btn.primary:hover { background: #fff; }
+.btn.small { font-size: .875rem; padding: 7px 14px; }
 
-nav.top { position: fixed; top: 12px; left: 0; right: 0; z-index: 20; display: flex; justify-content: center; gap: 14px; padding: 0 var(--gutter); pointer-events: none; }
-nav.top > * { pointer-events: auto; }
-.pill-nav { display: flex; align-items: center; gap: 0; padding: 6px 10px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--glass); backdrop-filter: blur(14px); }
-.pill-nav a { font: 500 13px var(--mono); text-decoration: none; color: var(--fg-2); padding: 6px 14px; border-left: 1px solid var(--line-2); }
-.pill-nav a:first-child { border-left: 0; }
-.pill-nav a:hover { color: var(--fg); }
-.mark { display: inline-flex; align-items: center; gap: 8px; color: var(--fg) !important; }
-.mark i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-.mark i:first-child { border: 1.5px solid var(--v0); }
-.mark i:last-child { background: var(--v1); margin-left: -6px; }
-.cta { display: inline-flex; align-items: center; gap: 8px; background: var(--fg); color: #000; text-decoration: none; font: 500 14px var(--sans); padding: 9px 16px; border-radius: 999px; }
-.cta:hover { background: #fff; }
+/* type */
+h1, h2, h3 { margin: 0; font-weight: 500; text-wrap: balance; overflow-wrap: break-word; min-width: 0; }
+h1 { font-size: clamp(2.6rem, 5.2vw, 4.25rem); line-height: 1.04; letter-spacing: -.035em; max-width: 13ch; }
+h2 { font-size: clamp(1.875rem, 3.2vw, 2.625rem); line-height: 1.1; letter-spacing: -.03em; max-width: 18ch; }
+h3 { font-size: 1.1875rem; line-height: 1.3; letter-spacing: -.01em; }
+.lead { font-size: 1.0625rem; color: var(--fg-2); max-width: 58ch; margin: 0; }
+.note { font-size: .875rem; color: var(--fg-3); max-width: 78ch; margin: 28px 0 0; }
 
-main { max-width: 1240px; margin: 0 auto; padding: 0 var(--gutter); }
-section { padding: 120px 0 40px; border-bottom: 1px solid var(--line); }
-section:last-of-type { border-bottom: 0; }
-.label { font: 500 12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--fg-4); margin: 0 0 14px; }
-h1, h2 { font-weight: 300; letter-spacing: -.035em; margin: 0; }
-h1 { font-size: clamp(44px, 7.2vw, 96px); line-height: 1.02; }
-h2 { font-size: clamp(34px, 5vw, 64px); line-height: 1.06; max-width: 20ch; }
-h3 { font-weight: 400; font-size: 22px; letter-spacing: -.01em; margin: 0 0 10px; }
-p.lead { font-size: 19px; color: var(--fg-2); max-width: 58ch; }
-p.note { font-size: 14px; color: var(--fg-3); max-width: 80ch; }
-code, .mono { font-family: var(--mono); font-size: .88em; }
-code { white-space: nowrap; color: var(--fg); background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+/* hero */
+.hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 64px; align-items: center; padding: 88px 0 104px; }
+.hero .sub { font-size: 1.1875rem; color: var(--fg-2); max-width: 36ch; margin: 22px 0 0; }
+.actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 32px; }
 
-.hero { min-height: min(92vh, 860px); display: grid; grid-template-columns: 1.25fr .9fr; gap: 56px; align-items: center; padding-top: 150px; }
-.btns { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 34px; }
-.btn { font: 500 14px var(--sans); text-decoration: none; padding: 11px 20px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--fg); transition: border-color .2s var(--ease), background .2s var(--ease); }
-.btn:hover { border-color: var(--fg-3); }
-.btn.fill { background: var(--panel-2); border-color: var(--line-2); }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-out); }
+.receipt { padding: 22px 24px 24px; }
+.panel-top { display: flex; justify-content: space-between; gap: 16px; font-size: .875rem; color: var(--fg-3); padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.verdict { font-size: 1.375rem; font-weight: 500; letter-spacing: -.015em; margin: 18px 0 0; }
+.receipt dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 24px; margin: 18px 0 0; font-size: .875rem; }
+.receipt dt { color: var(--fg-3); }
+.receipt dd { margin: 0; color: var(--fg-2); text-align: right; font-family: var(--mono); font-size: .8125rem; overflow-wrap: anywhere; }
+.receipt .empty { margin: 14px 0 0; font-size: .9375rem; color: var(--fg-2); }
+.ok-t { color: var(--ok); } .warn-t { color: var(--warn); } .bad-t { color: var(--bad); }
 
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
-.receipt dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 20px; margin: 18px 0 0; font: 400 13px var(--mono); }
-.receipt dt { color: var(--fg-4); text-transform: uppercase; letter-spacing: .1em; font-size: 11px; padding-top: 2px; }
-.receipt dd { margin: 0; color: var(--fg-2); overflow-wrap: anywhere; }
-.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; background: var(--fg-4); }
-.live-tag { font: 500 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--fg-3); display: flex; justify-content: space-between; }
+/* sections */
+section { padding: 112px 0; border-top: 1px solid var(--line); }
+.head { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 48px; align-items: end; margin-bottom: 56px; }
 
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin-top: 64px; border-top: 1px solid var(--line); }
-.stat { padding: 28px 24px 8px 0; }
-.stat + .stat { padding-left: 24px; border-left: 1px solid var(--line); }
-.stat b { display: block; font: 300 clamp(48px, 6vw, 84px)/1 var(--sans); letter-spacing: -.04em; }
-.stat span { display: block; margin-top: 12px; font: 500 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--fg-3); }
-.stat p { color: var(--fg-3); font-size: 14px; margin: 10px 0 0; }
+.figures { margin: 0; max-width: 880px; border-top: 1px solid var(--line); }
+.figures div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 24px; align-items: baseline; padding: 22px 0; border-bottom: 1px solid var(--line); }
+.figures dt { font-size: 2.25rem; font-weight: 500; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1; }
+.figures dd { margin: 0; color: var(--fg-2); }
+.sub-h { margin: 80px 0 0; }
 
-.steps { list-style: none; padding: 0; margin: 56px 0 0; border-top: 1px solid var(--line); }
-.steps li { display: grid; grid-template-columns: 56px 220px 1fr; gap: 20px; padding: 26px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
-.steps .m { font: 500 13px var(--mono); color: var(--fg-4); }
-.steps .fn { font: 500 14px var(--mono); }
-.steps .fn small { display: block; font-size: 11px; color: var(--fg-4); letter-spacing: .1em; text-transform: uppercase; margin-top: 6px; }
-.steps p { margin: 0; color: var(--fg-2); max-width: 62ch; }
-.c-v0 { color: var(--v0); } .c-v1 { color: var(--v1); } .c-bug { color: var(--bug); }
-
-.lanes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 56px; }
-.lane { padding: 20px; }
-.lane { border-top: 2px solid var(--c); }
-.lane .head { display: flex; justify-content: space-between; align-items: baseline; }
-.lane .path { font: 500 14px var(--mono); color: var(--c); }
-.lane .role { font: 500 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--fg-4); }
-.state { display: inline-flex; align-items: center; font: 500 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line-2); margin: 18px 0 4px; }
-.track { display: flex; gap: 6px; margin: 16px 0 6px; }
-.track span { flex: 1; font: 500 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--fg-4); border-top: 2px solid var(--line-2); padding-top: 6px; }
-.track span.on { color: var(--fg); border-color: var(--c); }
-.lane dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 16px 0 0; font: 400 13px var(--mono); }
-.lane dt { color: var(--fg-4); }
-.lane dd { margin: 0; text-align: right; color: var(--fg-2); overflow-wrap: anywhere; }
-.lane .msg { color: var(--fg-3); font-size: 14px; margin: 16px 0 0; min-height: 3em; }
-.check { margin-top: 16px; font: 400 13px var(--mono); color: var(--fg-3); display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
-.check .ok { color: var(--ok); } .check .bad { color: var(--bad-text); }
-
-table { width: 100%; border-collapse: collapse; margin-top: 48px; font-size: 15px; }
-th { font: 500 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--fg-4); text-align: left; padding: 0 16px 14px 0; border-bottom: 1px solid var(--line-2); }
-td { padding: 16px 16px 16px 0; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--fg-2); }
-td.mono, td .mono { font-family: var(--mono); font-size: 13px; }
-td.err { color: var(--bad-text); font: 400 13px var(--mono); }
-td.yes { color: var(--fg); }
-.versus td:first-child { color: var(--fg-3); width: 18%; }
+.scroll { overflow-x: auto; margin-top: 24px; }
+table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
+th { font-weight: 500; font-size: .8125rem; color: var(--fg-3); text-align: left; padding: 0 16px 12px 0; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
+td { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--fg-2); }
+td.mono { font-family: var(--mono); font-size: .8125rem; }
+td.err { color: var(--bad); font: 400 .8125rem var(--mono); }
+.versus { min-width: 760px; }
+.versus td:first-child { color: var(--fg-3); width: 19%; }
 .versus th:last-child, .versus td:last-child { color: var(--fg); }
-.try { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 48px; align-items: start; }
-.try ol { margin: 0; padding-left: 20px; color: var(--fg-2); }
-.try li { padding: 6px 0; }
-.try pre { padding: 18px 20px; font-size: 12.5px; line-height: 1.7; }
-.try .now { font: 500 13px var(--mono); }
 
-.code { display: grid; grid-template-columns: 1.4fr 1fr; gap: 28px; margin-top: 48px; align-items: start; }
-pre { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px 0; overflow-x: auto; font: 400 13.5px/1.75 var(--mono); }
+/* how */
+.steps { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line); }
+.steps li { display: grid; grid-template-columns: 48px 230px minmax(0, 1fr); gap: 20px; padding: 22px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+.steps .n { color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.steps .fn { font: 500 .9375rem var(--mono); }
+.steps .who { display: block; font: 400 .8125rem var(--sans); color: var(--fg-3); margin-top: 4px; }
+.steps p { margin: 0; color: var(--fg-2); max-width: 64ch; }
+.c-v0 { color: var(--v0); } .c-v1 { color: var(--v1); } .c-v2 { color: var(--v2); } .c-bug { color: var(--bug); }
+
+/* live */
+.flow { display: grid; grid-template-columns: minmax(0, 1fr) 68px minmax(0, 1fr) 68px minmax(0, 1fr); align-items: stretch; }
+.realm { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-out); padding: 20px; }
+.realm header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.realm h3 { font: 500 .9375rem var(--mono); color: var(--c); }
+.realm .role { font-size: .8125rem; color: var(--fg-3); }
+.state { display: inline-block; margin: 16px 0 0; font-size: .8125rem; font-weight: 500; padding: 3px 10px; border-radius: 999px; color: var(--s, var(--fg-3)); background: color-mix(in srgb, var(--s, var(--fg-3)) 14%, transparent); transition: color .2s ease, background-color .2s ease; }
+.track { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; list-style: none; padding: 0; margin: 16px 0 0; }
+.track li { position: relative; font-size: .6875rem; white-space: nowrap; color: var(--fg-3); border-top: 2px solid var(--line-2); padding-top: 6px; transition: color .3s ease; }
+/* each reached step fills left to right, a little after the one before it */
+.track li::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 2px; background: var(--c); transform: scaleX(0); transform-origin: left; transition: transform .45s var(--ease-out); }
+.track li:nth-child(2)::before { transition-delay: 90ms; } .track li:nth-child(3)::before { transition-delay: 160ms; } .track li:nth-child(4)::before { transition-delay: 210ms; }
+.track li.on { color: var(--fg); }
+.track li.on::before { transform: scaleX(1); }
+.realm dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; margin: 16px 0 0; font-size: .8125rem; }
+.realm dt { color: var(--fg-3); }
+.realm dd { margin: 0; text-align: right; color: var(--fg-2); font-family: var(--mono); overflow-wrap: anywhere; }
+.realm .msg { color: var(--fg-2); font-size: .875rem; margin: 16px 0 0; }
+.link { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 0 2px; text-align: center; }
+.link svg { width: 36px; height: 12px; stroke: var(--line-2); fill: none; stroke-width: 1.5; overflow: visible; transition: stroke .2s ease, stroke-width .2s ease; }
+.link .shaft { stroke-dasharray: 3 4; }
+.link span { font-size: .6875rem; color: var(--fg-3); line-height: 1.3; transition: color .2s ease; }
+.link[data-s="done"] svg { stroke: var(--ok); }
+.link[data-s="done"] .shaft { stroke-dasharray: 42; animation: draw .7s var(--ease-out); }
+.link[data-s="active"] svg { stroke: var(--warn); }
+/* a copy in progress: the dashes travel toward the new version */
+.link[data-s="active"] .shaft { stroke-dasharray: 4 4; animation: flow .9s linear infinite; }
+.link.hot svg { stroke-width: 2.25; }
+.link.hot span { color: var(--fg); }
+@keyframes draw { from { stroke-dashoffset: 42; } }
+@keyframes flow { to { stroke-dashoffset: -8; } }
+.realm.bug { margin-top: 16px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 32px; }
+.realm.bug .why { margin: 12px 0 0; color: var(--fg-2); font-size: .9375rem; max-width: 46ch; }
+.realm.bug .state { margin-top: 0; }
+.check { margin-top: 20px; font-size: .875rem; color: var(--fg-3); display: flex; gap: 20px; flex-wrap: wrap; }
+.check .mono { color: var(--fg-2); }
+
+/* try */
+.try { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 40px; align-items: start; }
+.now { padding: 16px 18px; font-size: .9375rem; }
+.try ol { margin: 24px 0 0; padding-left: 20px; color: var(--fg-2); }
+.try li { padding: 5px 0; }
+.cmd { position: relative; }
+.cmd .btn { position: absolute; top: 10px; right: 10px; }
+
+/* code */
+pre { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-out); padding: 18px 0; overflow-x: auto; font: 400 .8125rem/1.75 var(--mono); }
+pre.plain { padding: 18px 20px; line-height: 1.7; }
 pre .ln { display: block; padding: 0 20px 0 0; }
-pre .ln::before { content: attr(data-n); display: inline-block; width: 44px; padding-right: 14px; text-align: right; color: var(--fg-4); }
-pre .ln.hl { background: color-mix(in srgb, var(--v1) 7%, transparent); }
-pre .k { color: var(--v0); } pre .s { color: var(--ok); } pre .c { color: var(--fg-4); } pre .f { color: var(--v1); }
-.notes { border-left: 1px solid var(--line-2); padding-left: 20px; }
-.notes div { padding: 0 0 22px; }
-.notes b { display: block; font: 500 11px var(--mono); letter-spacing: .12em; color: var(--fg-4); margin-bottom: 6px; }
+pre .ln::before { content: attr(data-n); display: inline-block; width: 46px; padding-right: 14px; text-align: right; color: var(--fg-3); opacity: .7; }
+pre .ln.hl { background: color-mix(in srgb, var(--v1) 8%, transparent); }
+pre .k { color: var(--v0); } pre .c { color: var(--fg-3); } pre .f { color: var(--v1); }
+.code { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+.notes div + div { margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--line); }
+.notes b { display: block; font-size: .8125rem; font-weight: 500; color: var(--fg-3); margin-bottom: 4px; }
 .notes p { margin: 0; color: var(--fg-2); }
-
-.pairs { display: flex; gap: 10px; flex-wrap: wrap; margin: 28px 0 18px; }
-.pairs button { font: 500 13px var(--mono); color: var(--fg-2); background: none; border: 1px solid var(--line-2); border-radius: 999px; padding: 7px 14px; cursor: pointer; }
-.pairs button[aria-pressed="true"] { color: var(--fg); background: var(--panel-2); border-color: var(--fg-3); }
-pre.diff { max-height: 560px; overflow: auto; font-size: 12.5px; }
-pre.diff .add { background: color-mix(in srgb, var(--ok) 10%, transparent); color: var(--fg); }
-pre.diff .del { background: color-mix(in srgb, var(--bad) 10%, transparent); color: var(--fg-3); }
-pre.diff .gap { color: var(--fg-4); }
-.hash { font: 400 12.5px var(--mono); color: var(--fg-3); cursor: pointer; background: none; border: 0; padding: 0; }
+.pairs { display: inline-flex; flex-wrap: wrap; gap: 2px; border: 1px solid var(--line-2); border-radius: var(--r-in); padding: 2px; margin: 24px 0 16px; }
+.pairs button { font: 500 .8125rem var(--mono); color: var(--fg-3); background: none; border: 0; border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+.pairs button:hover { color: var(--fg); }
+.pairs button[aria-pressed="true"] { color: var(--fg); background: var(--surface-2); }
+.diff-note { font-size: .875rem; color: var(--fg-3); margin: 0 0 16px; }
+pre.diff { max-height: 560px; overflow: auto; font-size: .78rem; }
+pre.diff .add { background: color-mix(in srgb, var(--ok) 11%, transparent); color: var(--fg); }
+pre.diff .del { background: color-mix(in srgb, var(--bad) 11%, transparent); color: var(--fg-3); }
+pre.diff .gap { color: var(--fg-3); }
+.hash { font: 400 .8125rem var(--mono); color: var(--fg-2); cursor: pointer; background: none; border: 0; padding: 0; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
 .hash:hover { color: var(--fg); }
-.ok-t { color: var(--ok); } .fail-t { color: var(--bad-text); }
 
-footer { max-width: 1240px; margin: 0 auto; padding: 48px var(--gutter) 64px; display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; font: 400 13px var(--mono); color: var(--fg-4); }
-footer a { color: var(--fg-3); text-decoration: none; }
+footer { border-top: 1px solid var(--line); }
+footer .wrap { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; padding-top: 40px; padding-bottom: 56px; font-size: .875rem; color: var(--fg-3); }
+footer nav { display: flex; gap: 20px; flex-wrap: wrap; }
+footer a { text-decoration: none; }
 footer a:hover { color: var(--fg); }
 
-@media (max-width: 1180px) { .lanes { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 980px) {
-  .hero, .code, .try { grid-template-columns: 1fr; }
-  .lanes, .stats { grid-template-columns: 1fr; }
-  .stat + .stat { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
-  .steps li { grid-template-columns: 40px 1fr; }
-  .steps li p { grid-column: 2; }
-  .pill-nav a:not(.mark) { display: none; }
-  .versus, .refusals { display: block; overflow-x: auto; }
+/* motion */
+a { transition: text-decoration-color .2s ease, color .15s ease; }
+.hero h1, .hero .sub, .hero .actions, .receipt { animation: rise .8s var(--ease-out) both; }
+.hero h1 { --y: 18px; }
+.hero .sub { animation-delay: 70ms; }
+.hero .actions { animation-delay: 120ms; }
+.receipt { animation-delay: 170ms; --y: 10px; }
+@keyframes rise { from { opacity: 0; transform: translateY(var(--y, 8px)); filter: blur(4px); } }
+
+/* section heads and the realm flow enter once, as they scroll in */
+html.js .head > *, html.js .flow > *, html.js .realm.bug { opacity: 0; translate: 0 12px; filter: blur(4px);
+  transition: opacity .6s ease var(--d, 0s), translate .7s var(--ease-out) var(--d, 0s), filter .6s ease var(--d, 0s),
+    border-color .25s ease, transform .35s var(--ease-out); }
+html.js .flow > * { translate: -10px 0; }
+html.js .in > *, html.js .realm.bug.in { opacity: 1; translate: none; filter: none; }
+html.js .head.in > :nth-child(2) { --d: 90ms; }
+html.js .flow.in > :nth-child(2) { --d: 60ms; } html.js .flow.in > :nth-child(3) { --d: 100ms; }
+html.js .flow.in > :nth-child(4) { --d: 150ms; } html.js .flow.in > :nth-child(5) { --d: 180ms; }
+html.js .realm.bug.in { --d: 240ms; }
+
+/* a value that changed since the last read flashes once in its realm's colour */
+.bump { animation: bump 1.6s var(--ease-out); border-radius: 4px; }
+@keyframes bump { from { background: color-mix(in srgb, var(--c, var(--v1)) 26%, transparent); color: var(--fg); } }
+.pop { animation: pop .4s var(--ease-out); }
+@keyframes pop { from { transform: scale(.94); opacity: .5; filter: blur(2px); } }
+.tick { animation: tick .9s ease; }
+@keyframes tick { from { color: var(--fg); } }
+#r-rows.enter > * { animation: rise .5s var(--ease-out) both; animation-delay: calc(var(--i) * 35ms); }
+
+/* code notes and the lines they explain light up together */
+pre .ln { transition: opacity .2s ease, background-color .2s ease; }
+pre.focusing .ln:not(.focus) { opacity: .35; }
+pre .ln.focus { background: color-mix(in srgb, var(--v1) 14%, transparent); }
+.notes div { transition: opacity .2s ease; }
+.notes.focusing div:not(.focus) { opacity: .45; }
+.notes div[data-line] { cursor: default; }
+
+/* the segmented diff switch: one background slides to the chosen pair */
+.pairs { position: relative; }
+.pairs .ind { position: absolute; inset: 0; background: var(--surface-2); border-radius: var(--r-in); pointer-events: none;
+  clip-path: inset(var(--t, 2px) var(--r, 100%) var(--b, 2px) var(--l, 2px) round 7px); transition: clip-path .32s var(--ease-out); }
+.pairs button { position: relative; transition: color .15s ease, transform .16s var(--ease-out); }
+.pairs button[aria-pressed="true"] { background: none; }
+.pairs:not(.ready) .ind { transition: none; }
+#diff { transition: opacity .2s ease, filter .2s ease; }
+#diff.swap { opacity: .3; filter: blur(2px); }
+
+@media (hover: hover) {
+  .realm { transition: border-color .25s ease, transform .35s var(--ease-out); }
+  .realm:hover { border-color: color-mix(in srgb, var(--c) 45%, transparent); transform: translateY(-2px); }
+  .steps .n, .steps p { transition: color .2s ease; }
+  .steps li:hover .n { color: var(--fg); }
+  .steps li:hover p { color: var(--fg); }
+  tbody tr td { transition: background-color .15s ease; }
+  tbody tr:hover td { background: color-mix(in srgb, var(--fg) 3%, transparent); }
+  .figures dt { transition: color .2s ease; }
+  .figures div:hover dt { color: var(--v1); }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+@media (max-width: 1040px) {
+  .flow { grid-template-columns: minmax(0, 1fr); }
+  .link { flex-direction: row; padding: 10px 0; }
+  .link svg { transform: rotate(90deg); width: 28px; }
+  .realm.bug { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .realm.bug .state { margin-top: 16px; }
+}
+@media (max-width: 900px) {
+  .hero, .head, .code, .try { grid-template-columns: minmax(0, 1fr); }
+  .hero { gap: 48px; padding-top: 56px; }
+  .head { gap: 16px; }
+  .steps li { grid-template-columns: 32px minmax(0, 1fr); }
+  .steps li p { grid-column: 2; }
+  .bar .wrap { flex-wrap: wrap; height: auto; padding-top: 12px; padding-bottom: 0; gap: 12px; }
+  .bar nav { order: 3; flex-basis: 100%; overflow-x: auto; scrollbar-width: none; margin: 0 -10px; padding-bottom: 6px; }
+  .bar .net { margin-left: auto; }
+}
+@media (max-width: 560px) {
+  .figures div { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  section { padding: 80px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+  html.js .head > *, html.js .flow > *, html.js .realm.bug { opacity: 1; translate: none; filter: none; }
+}
 </style>
 </head>
 <body>
-<div id="progress"></div>
 
-<nav class="top" aria-label="Main">
-  <div class="pill-nav">
-    <a class="mark" href="#top"><i></i><i></i>&nbsp;molt</a>
-    <a href="#problem">Problem</a>
-    <a href="#how">How it works</a>
-    <a href="#live">Live</a>
-    <a href="#try">Try it</a>
-    <a href="#refusals">Refusals</a>
-    <a href="#code">Code</a>
-    <a href="#proof">Proof</a>
-    <a id="net-switch" href="?net=onyx">Onyx</a>
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Molt, back to top">
+      <svg viewBox="16 26 64 44" aria-hidden="true"><circle cx="38" cy="48" r="17" fill="none" stroke="#4d8dff" stroke-width="5"/><circle cx="58" cy="48" r="17" fill="#62d0ff"/></svg>
+      molt
+    </a>
+    <nav aria-label="Sections">
+      <a href="#problem">Problem</a>
+      <a href="#how">How it works</a>
+      <a href="#live">Live</a>
+      <a href="#refusals">Refusals</a>
+      <a href="#code">Code</a>
+      <a href="#proof">Proof</a>
+    </nav>
+    <div class="net" data-keep aria-label="Network">
+      <a href="?net=mainnet" data-net="mainnet">Mainnet</a>
+      <a href="?net=onyx" data-net="onyx">Onyx</a>
+    </div>
+    <a class="btn primary small" href="#try">Try it</a>
   </div>
-  <a class="cta" href="https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v2">Run the v1 → v2 move <span aria-hidden="true">→</span></a>
-</nav>
+</header>
 
 <main id="top">
-  <section class="hero">
-    <div>
-      <p class="label">[ State migration for Gno realms ]</p>
-      <h1 data-scramble>Move a realm's records and coins to its next version.</h1>
-      <p class="lead">A new version of a Gno realm is a new path with empty state. Molt moves the old version's records and coins into the new one. The new version can't open until the old version's record count, digest and coins match what the new one reports it stored and received.</p>
-      <div class="btns">
-        <a class="btn fill" href="#try">Run a move yourself</a>
-        <a class="btn" href="#live">See the realms on Onyx</a>
-        <a class="btn" href="https://onyx.testnets.gno.land/p/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/molt/v0$source">Read the package</a>
+  <div class="wrap">
+    <div class="hero">
+      <div>
+        <h1>Realm upgrades that keep their state.</h1>
+        <p class="sub">Molt moves records and coins to the next version, checked on chain.</p>
+        <div class="actions">
+          <a class="btn primary" href="#try">Run the v1 to v2 move</a>
+          <a class="btn" href="https://github.com/KingClaszzz/molt">Read the code</a>
+        </div>
+      </div>
+      <div class="panel receipt" aria-live="polite">
+        <div class="panel-top"><span>jar/v0 to jar/v1</span><span class="mono" id="h-height">Onyx</span></div>
+        <p class="verdict" id="r-head">Reading Onyx…</p>
+        <dl id="r-rows"></dl>
+        <p class="empty" id="r-empty" hidden>The full demo has run on a local node: 30 transactions, each with the result we expected, refusals included. <a href="https://github.com/KingClaszzz/molt/blob/main/docs/evidence/dev.md">Read the log</a>.</p>
       </div>
     </div>
-    <div class="card receipt" aria-live="polite">
-      <div class="live-tag"><span>Receipt · jar/v0 → jar/v1</span><span id="h-height">block …</span></div>
-      <dl>
-        <dt>v0</dt><dd id="r-v0">reading Onyx…</dd>
-        <dt>v1</dt><dd id="r-v1">reading Onyx…</dd>
-        <dt>jars</dt><dd id="r-count">–</dd>
-        <dt>coins</dt><dd id="r-coins">–</dd>
-        <dt>digest</dt><dd id="r-digest">–</dd>
-      </dl>
-    </div>
-  </section>
+  </div>
 
   <section id="problem">
-    <p class="label">// 01 · The problem</p>
-    <h2 data-scramble>Realms get new versions. Their state stays behind.</h2>
-    <p class="lead">Today a deployer who wants to keep user data reads the old realm and writes each record into the new one with their own key. Users trust that the copy is complete and that every coin arrived.</p>
-    <div class="stats">
-      <div class="stat"><b>64</b><span>Mainnet realm names with 2+ versions</span><p>15.4% of 416 realm names, from 6 deployers; 51 from one (g1manfred…).</p></div>
-      <div class="stat"><b>46</b><span>Of those, published a week apart</span><p data-keep>Upgrades, not quick redeploys. On Onyx, 39 of 358 such names span a week.</p></div>
-      <div class="stat"><b>0 / 20</b><span>Sampled new versions that copy the old one</span><p>4 use an unversioned base realm that holds the state, 1 only reads v0.</p></div>
-    </div>
-    <p class="note" style="margin-top:28px">Counted from chain data on 2026-12-11. The script output is in <code>docs/data/redeploys.json</code>. Issue <a href="https://github.com/gnolang/gno/issues/1835">gnolang/gno#1835</a> asks for state migration.</p>
+    <div class="wrap">
+      <div class="head">
+        <h2>Each new version of a realm starts empty.</h2>
+        <p class="lead">On Gno, a realm's next version is a new package path with no state. Today the deployer copies records over with their own key, and users trust that the copy is complete and that every coin arrived.</p>
+      </div>
+      <dl class="figures">
+        <div><dt>64</dt><dd>realm names on gno.land mainnet have two or more versions: 15.4% of 416 names, from 6 deployers. One deployer has 51 of them.</dd></div>
+        <div><dt>46</dt><dd data-keep>of those were published at least a week apart, so they are upgrades, not quick redeploys. On Onyx, 39 of 358 such names span a week.</dd></div>
+        <div><dt>0 of 20</dt><dd>sampled new versions copy the old version's state. 4 keep state in an unversioned base realm, and 1 only reads v0.</dd></div>
+      </dl>
+      <p class="note">Counted from chain data on 11 Dec 2026; the script output is in <code>docs/data/redeploys.json</code>. Issue <a href="https://github.com/gnolang/gno/issues/1835">gnolang/gno#1835</a> asks for state migration.</p>
 
-    <table class="versus">
-      <thead><tr><th></th><th>Copy with a script</th><th>Proxy, as in r/gov/dao</th><th>VM migration, <a href="https://github.com/gnolang/gno/pull/6253">#6253</a></th><th>Molt</th></tr></thead>
-      <tbody>
-        <tr><td>Runs on today's chain</td><td>yes</td><td>yes</td><td>no: consensus change, draft</td><td>yes</td></tr>
-        <tr><td>Who decides the new code</td><td>the deployer</td><td>whoever controls the proxy, at once</td><td>one upgrade authority</td><td>the old version names one successor, on chain, with a notice period</td></tr>
-        <tr><td>New data model</td><td>yes</td><td>no: storage types stay</td><td>n/a</td><td>yes</td></tr>
-        <tr><td>Checked that nothing was lost</td><td>no</td><td>no copy is made</td><td>no copy is made</td><td>count, digest and coins, before the new version opens</td></tr>
-        <tr><td>If it fails halfway</td><td>two half-filled realms</td><td>n/a</td><td>n/a</td><td>nothing changes; after a deadline anyone can reopen the old version</td></tr>
-      </tbody>
-    </table>
+      <h3 class="sub-h">How it compares</h3>
+      <div class="scroll">
+        <table class="versus">
+          <thead><tr><th></th><th>Copy with a script</th><th>Proxy, as in r/gov/dao</th><th>VM migration (<a href="https://github.com/gnolang/gno/pull/6253">#6253</a>)</th><th>Molt</th></tr></thead>
+          <tbody>
+            <tr><td>Runs on today's chain</td><td>yes</td><td>yes</td><td>no: consensus change, draft</td><td>yes</td></tr>
+            <tr><td>Who decides the new code</td><td>the deployer</td><td>whoever controls the proxy, at once</td><td>one upgrade authority</td><td>the old version names one successor, on chain, with a notice period</td></tr>
+            <tr><td>New data model</td><td>yes</td><td>no: storage types stay</td><td>n/a</td><td>yes</td></tr>
+            <tr><td>Checked that nothing was lost</td><td>no</td><td>no copy is made</td><td>no copy is made</td><td>count, digest and coins, before the new version opens</td></tr>
+            <tr><td>If it fails halfway</td><td>two half-filled realms</td><td>n/a</td><td>n/a</td><td>nothing changes; after a deadline anyone can reopen the old version</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
   </section>
 
   <section id="how">
-    <p class="label">// 02 · How it works</p>
-    <h2 data-scramble>Six calls. Each one can be refused.</h2>
-    <ol class="steps">
-      <li><span class="m">[1]</span><span class="fn c-v0">Announce()<small>v0 admin</small></span><p>v0 names its successor and says in one line what changes. Users can still deposit and withdraw.</p></li>
-      <li><span class="m">[2]</span><span class="fn c-v1">Ready()<small>anyone, on v1</small></span><p>v1 checks in with v0 from its own code, so its code must already be on chain. The notice period starts here, not at the announcement.</p></li>
-      <li><span class="m">[3]</span><span class="fn">notice period<small>30 blocks in the demo</small></span><p>Anyone can read the new code and leave. Every attempt to copy is refused until the period ends.</p></li>
-      <li><span class="m">[4]</span><span class="fn c-v1">Pull(max)<small>anyone, on v1</small></span><p>v1 takes the next records from v0, stores them, and reads each one back in v0's format. The first pull freezes v0, so nothing changes during the copy.</p></li>
-      <li><span class="m">[5]</span><span class="fn c-v1">Finish()<small>anyone, on v1</small></span><p>v0 seals its count and digest and sends its coins. v1 checks them against what it holds. One mismatch and the whole transaction is reverted: v0 keeps everything.</p></li>
-      <li><span class="m">[6]</span><span class="fn c-v0">Thaw()<small>anyone, after the deadline</small></span><p>If the move does not finish in time, anyone can reopen v0. That successor is burned and can never be announced again.</p></li>
-    </ol>
-    <p class="note" style="margin-top:28px">The check catches a successor that loses data by mistake. A successor written to lie can skip it; the defense there is that its code is on chain before the notice starts, and users can leave first.</p>
+    <div class="wrap">
+      <div class="head">
+        <h2>Six calls, and any of them can be refused.</h2>
+        <p class="lead">The old version decides who may take its state. The new version does the copying and proves it got everything. Anyone can push the move along, so it never depends on one key.</p>
+      </div>
+      <ol class="steps">
+        <li><span class="n">1</span><span class="fn c-v0">Announce()<span class="who">v0 admin</span></span><p>v0 names its successor and says in one line what changes. Users can still deposit and withdraw.</p></li>
+        <li><span class="n">2</span><span class="fn c-v1">Ready()<span class="who">anyone, on v1</span></span><p>v1 checks in with v0 from its own code, so its code must already be on chain. The notice period starts here, not at the announcement.</p></li>
+        <li><span class="n">3</span><span class="fn">notice period<span class="who">30 blocks in the demo</span></span><p>Anyone can read the new code and leave. Every attempt to copy is refused until the period ends.</p></li>
+        <li><span class="n">4</span><span class="fn c-v1">Pull(max)<span class="who">anyone, on v1</span></span><p>v1 takes the next records from v0, stores them, and reads each one back in v0's format. The first pull freezes v0, so nothing changes during the copy.</p></li>
+        <li><span class="n">5</span><span class="fn c-v1">Finish()<span class="who">anyone, on v1</span></span><p>v0 seals its count and digest and sends its coins. v1 checks them against what it holds. One mismatch and the whole transaction is reverted: v0 keeps everything.</p></li>
+        <li><span class="n">6</span><span class="fn c-v0">Thaw()<span class="who">anyone, after the deadline</span></span><p>If the move does not finish in time, anyone can reopen v0. That successor is burned and can never be announced again.</p></li>
+      </ol>
+      <p class="note">The check catches a successor that loses data by mistake. A successor written to lie can skip it; the defense there is that its code is on chain before the notice starts, and users can leave first.</p>
+    </div>
   </section>
 
   <section id="live">
-    <p class="label">// 03 · Live on Onyx</p>
-    <h2 data-scramble>Four realms, read from the chain.</h2>
-    <p class="lead">This section calls <code>Move()</code> on each realm through the Onyx RPC every few seconds.</p>
-    <div class="lanes">
-      <div class="card lane" id="lane-v0" style="--c: var(--v0)">
-        <div class="head"><span class="path">jar/v0</span><span class="role">first</span></div>
-        <div class="state">…</div>
-        <div class="track"><span>live</span><span>announced</span><span>frozen</span><span>moved</span></div>
-        <dl></dl><p class="msg"></p>
+    <div class="wrap">
+      <div class="head">
+        <h2>Four realms, read from the chain.</h2>
+        <p class="lead">This page calls <code>Move()</code> on each realm through the Onyx RPC every six seconds. Nothing here is cached or typed in by hand.</p>
       </div>
-      <div class="card lane" id="lane-bug" style="--c: var(--bug)">
-        <div class="head"><span class="path">jarbug/v1</span><span class="role">broken</span></div>
-        <div class="state">…</div>
-        <div class="track"><span>pending</span><span>importing</span><span>stopped</span></div>
-        <dl></dl><p class="msg"></p>
+      <div class="flow">
+        <article class="realm" id="lane-v0" style="--c: var(--v0)">
+          <header><h3>jar/v0</h3><span class="role">first version</span></header>
+          <span class="state">reading</span>
+          <ol class="track"><li>live</li><li>announced</li><li>frozen</li><li>moved</li></ol>
+          <dl></dl><p class="msg"></p>
+        </article>
+        <div class="link" id="link-a"><svg viewBox="0 0 44 12" aria-hidden="true"><path class="shaft" d="M0 6h42"/><path d="M36 1l6 5-6 5"/></svg><span></span></div>
+        <article class="realm" id="lane-v1" style="--c: var(--v1)">
+          <header><h3>jar/v1</h3><span class="role">second version</span></header>
+          <span class="state">reading</span>
+          <ol class="track"><li>moving in</li><li>open</li><li>moving out</li><li>moved</li></ol>
+          <dl></dl><p class="msg"></p>
+        </article>
+        <div class="link" id="link-b"><svg viewBox="0 0 44 12" aria-hidden="true"><path class="shaft" d="M0 6h42"/><path d="M36 1l6 5-6 5"/></svg><span></span></div>
+        <article class="realm" id="lane-v2" style="--c: var(--v2)">
+          <header><h3>jar/v2</h3><span class="role">third version</span></header>
+          <span class="state">reading</span>
+          <ol class="track"><li>pending</li><li>importing</li><li>open</li></ol>
+          <dl></dl><p class="msg"></p>
+        </article>
       </div>
-      <div class="card lane" id="lane-v1" style="--c: var(--v1)">
-        <div class="head"><span class="path">jar/v1</span><span class="role">second</span></div>
-        <div class="state">…</div>
-        <div class="track"><span>moving in</span><span>open</span><span>moving out</span><span>moved</span></div>
-        <dl></dl><p class="msg"></p>
-      </div>
-      <div class="card lane" id="lane-v2" style="--c: var(--v2)">
-        <div class="head"><span class="path">jar/v2</span><span class="role">third</span></div>
-        <div class="state">…</div>
-        <div class="track"><span>pending</span><span>importing</span><span>open</span></div>
-        <dl></dl><p class="msg"></p>
-      </div>
+      <article class="realm bug" id="lane-bug" style="--c: var(--bug)">
+        <div>
+          <header><h3>jarbug/v1</h3><span class="role">broken successor</span></header>
+          <p class="why">An earlier successor to v0 with a planted bug: it cuts each note to 16 bytes while copying. Its <code>Finish</code> must fail.</p>
+        </div>
+        <div>
+          <span class="state">reading</span>
+          <ol class="track"><li>pending</li><li>importing</li><li>stopped</li></ol>
+          <dl></dl><p class="msg"></p>
+        </div>
+      </article>
+      <div class="check" id="check"></div>
+      <p class="note">The demo is staged: the first jars belong to three test keys we control (demo-alice, demo-bob, demo-carol), and the admin is our deploy key.</p>
     </div>
-    <div class="check" id="check"></div>
-    <p class="note" style="margin-top:24px">The demo is staged: the first jars belong to three test keys we control (demo-alice, demo-bob, demo-carol), and the admin is our deploy key.</p>
   </section>
 
   <section id="try">
-    <p class="label">// 04 · Try it</p>
-    <h2 data-scramble>The v1 → v2 move is waiting for you.</h2>
-    <p class="lead">v1 has announced v2 and v2 has checked in. Nobody on our side will run the move. Anyone with an Onyx key and a few GNOT for gas can.</p>
-    <div class="try">
-      <div>
-        <p class="now" id="try-now">reading Onyx…</p>
-        <ol>
-          <li>Optional: open a jar in v1 first, so your own jar moves too (command on the right).</li>
-          <li>On <a href="https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v2">jar/v2</a>, call <code>Pull</code> to copy the jars.</li>
-          <li>Then call <code>Finish</code>. It checks the copy against v1 and opens v2.</li>
-          <li>Come back here: v1 shows moved, v2 shows open, and both show the same digest.</li>
-        </ol>
-        <p class="note">If you call <code>Pull</code> and stop, v1 stays frozen and anyone can carry on. If nobody finishes within 2,400 blocks (about 2.4 hours), anyone can thaw v1, and v2 is burned for good.</p>
+    <div class="wrap">
+      <div class="head">
+        <h2>Finish the v1 to v2 move yourself.</h2>
+        <p class="lead">v1 has announced v2 and v2 has checked in. We left the rest for visitors: anyone with a key and a little GNOT for gas can run it.</p>
       </div>
-<pre>gnokey maketx call \
+      <div class="try">
+        <div>
+          <p class="panel now" id="try-now">Reading Onyx…</p>
+          <ol>
+            <li>Optional: open a jar in v1 first, so your own jar moves too.</li>
+            <li>Call <code>Pull</code> on jar/v2 to copy the jars.</li>
+            <li>Call <code>Finish</code> on jar/v2. It checks the copy against v1 and opens v2.</li>
+            <li>Come back here: v1 shows moved, v2 shows open, and both show the same digest.</li>
+          </ol>
+          <p class="note">If you call <code>Pull</code> and stop, v1 stays frozen and anyone can carry on. If nobody finishes within 2,400 blocks (about 2.4 hours), anyone can thaw v1, and v2 is burned for good.</p>
+        </div>
+        <div class="cmd">
+<pre class="plain" id="cmds">gnokey maketx call \
   -pkgpath gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v1 \
   -func Deposit -args "moving to v2" -send 1000000ugnot \
   -gas-fee 1000000ugnot -gas-wanted 20000000 -broadcast \
@@ -307,67 +447,98 @@ gnokey maketx call \
   -gas-fee 1000000ugnot -gas-wanted 50000000 -broadcast \
   -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 \
   YOURKEY</pre>
+          <button class="btn small" id="copy-cmds" type="button">Copy</button>
+        </div>
+      </div>
     </div>
   </section>
 
   <section id="refusals">
-    <p class="label">// 05 · What it refuses</p>
-    <h2 data-scramble>We sent the bad calls to the chain on purpose.</h2>
-    <p class="lead">These calls were broadcast to Onyx without simulation, so each one landed in a block and failed there. The rows come from the transaction log.</p>
-    <table class="refusals">
-      <thead><tr><th>Call</th><th>From</th><th>Block</th><th>Chain answer</th></tr></thead>
-      <tbody id="refused"></tbody>
-    </table>
+    <div class="wrap">
+      <div class="head">
+        <h2>The calls Molt refused.</h2>
+        <p class="lead">We broadcast these without simulating first, so each one went into a block and failed there. The rows come from the transaction log.</p>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Call</th><th>From</th><th>Block</th><th>Chain answer</th></tr></thead>
+          <tbody id="refused"></tbody>
+        </table>
+      </div>
+    </div>
   </section>
 
   <section id="code">
-    <p class="label">// 06 · The code</p>
-    <h2 data-scramble>The whole move, as v1 writes it.</h2>
-    <div class="code">
-<pre aria-label="jar/v1 Pull, Ready and Finish"><span class="ln" data-n="53"><span class="k">func</span> <span class="f">Pull</span>(cur realm, max int) int {</span><span class="ln hl" data-n="54">    <span class="k">return</span> snk.Ingest(0, cur, jarv0.Export(cross(cur), max))</span><span class="ln" data-n="55">}</span><span class="ln" data-n="56"> </span><span class="ln" data-n="57"><span class="c">// Ready checks this version in with v0 once v0 has announced it, which</span></span><span class="ln" data-n="58"><span class="c">// starts the notice period. Anyone can call it.</span></span><span class="ln" data-n="59"><span class="k">func</span> <span class="f">Ready</span>(cur realm) {</span><span class="ln hl" data-n="60">    jarv0.CheckIn(cross(cur))</span><span class="ln" data-n="61">}</span><span class="ln" data-n="62"> </span><span class="ln" data-n="63"><span class="c">// Finish seals v0, receives its coins, and opens this version if the count,</span></span><span class="ln" data-n="64"><span class="c">// the digest and the coins match v0's. Anyone can call it.</span></span><span class="ln" data-n="65"><span class="k">func</span> <span class="f">Finish</span>(cur realm) {</span><span class="ln hl" data-n="66">    snk.Finish(0, cur, <span class="k">func</span>() (int, string, int64) { <span class="k">return</span> jarv0.Seal(cross(cur)) })</span><span class="ln" data-n="67">}</span></pre>
-      <div class="notes">
-        <div><b>LINE 54</b><p>v0's <code>Export</code> only answers the announced successor, after the notice. <code>Ingest</code> stores each record, reads it back through v1's own <code>Get</code> in v0's format, and hashes it the way v0 did.</p></div>
-        <div><b>LINE 60</b><p>The check-in can only come from deployed code. A realm that isn't private can't change after that, so the code users review is the code that runs.</p></div>
-        <div><b>LINE 66</b><p><code>Finish</code> reads v1's balance, runs <code>Seal</code>, and compares the count, the records v1 holds, the digest, the coins that arrived and what v1 owes its users. Any mismatch panics and reverts the seal.</p></div>
-        <div><b>THE LIMIT</b><p>The check is only as honest as v1's <code>Get</code>. A successor can lie in it, which is why its code has to be on chain before the notice starts.</p></div>
+    <div class="wrap">
+      <div class="head">
+        <h2>The whole move, as v1 writes it.</h2>
+        <p class="lead">Three functions in the new version. The package does the checking, so a realm author writes the copy and the read-back, not the safety rules.</p>
       </div>
-    </div>
+      <div class="code">
+<pre id="code-pre" aria-label="jar/v1 Pull, Ready and Finish"><span class="ln" data-n="53"><span class="k">func</span> <span class="f">Pull</span>(cur realm, max int) int {</span><span class="ln hl" data-n="54">    <span class="k">return</span> snk.Ingest(0, cur, jarv0.Export(cross(cur), max))</span><span class="ln" data-n="55">}</span><span class="ln" data-n="56"> </span><span class="ln" data-n="57"><span class="c">// Ready checks this version in with v0 once v0 has announced it, which</span></span><span class="ln" data-n="58"><span class="c">// starts the notice period. Anyone can call it.</span></span><span class="ln" data-n="59"><span class="k">func</span> <span class="f">Ready</span>(cur realm) {</span><span class="ln hl" data-n="60">    jarv0.CheckIn(cross(cur))</span><span class="ln" data-n="61">}</span><span class="ln" data-n="62"> </span><span class="ln" data-n="63"><span class="c">// Finish seals v0, receives its coins, and opens this version if the count,</span></span><span class="ln" data-n="64"><span class="c">// the digest and the coins match v0's. Anyone can call it.</span></span><span class="ln" data-n="65"><span class="k">func</span> <span class="f">Finish</span>(cur realm) {</span><span class="ln hl" data-n="66">    snk.Finish(0, cur, <span class="k">func</span>() (int, string, int64) { <span class="k">return</span> jarv0.Seal(cross(cur)) })</span><span class="ln" data-n="67">}</span></pre>
+        <div class="notes" id="notes">
+          <div data-line="54"><b>Line 54</b><p>v0's <code>Export</code> only answers the announced successor, after the notice. <code>Ingest</code> stores each record, reads it back through v1's own <code>Get</code> in v0's format, and hashes it the way v0 did.</p></div>
+          <div data-line="60"><b>Line 60</b><p>The check-in can only come from deployed code. A realm that isn't private can't change after that, so the code users review is the code that runs.</p></div>
+          <div data-line="66"><b>Line 66</b><p><code>Finish</code> reads v1's balance, runs <code>Seal</code>, and compares the count, the records v1 holds, the digest, the coins that arrived and what v1 owes its users. Any mismatch panics and reverts the seal.</p></div>
+          <div><b>The limit</b><p>The check is only as honest as v1's <code>Get</code>. A successor can lie in it, which is why its code has to be on chain before the notice starts.</p></div>
+        </div>
+      </div>
 
-    <p class="lead" style="margin-top:72px">During the notice period, users can read the next version before anything moves. This is that review as a diff, with both files read from Onyx.</p>
-    <div class="pairs" id="pairs">
-      <button data-a="jar/v1/jar.gno" data-b="jar/v2/jar.gno" aria-pressed="true">jar/v1 → jar/v2</button>
-      <button data-a="jar/v0/jar.gno" data-b="jar/v1/jar.gno" aria-pressed="false">jar/v0 → jar/v1</button>
-      <button data-a="jar/v0/jar.gno" data-b="jarbug/v1/jarbug.gno" aria-pressed="false">jar/v0 → jarbug/v1</button>
+      <h3 class="sub-h">Read the next version before it moves</h3>
+      <p class="lead" style="margin-top:10px">During the notice period, users can compare the two versions. Both files are read from Onyx.</p>
+      <div class="pairs" id="pairs" role="group" aria-label="Versions to compare">
+        <span class="ind" aria-hidden="true"></span>
+        <button type="button" data-a="jar/v1/jar.gno" data-b="jar/v2/jar.gno" aria-pressed="true">jar/v1 to jar/v2</button>
+        <button type="button" data-a="jar/v0/jar.gno" data-b="jar/v1/jar.gno" aria-pressed="false">jar/v0 to jar/v1</button>
+        <button type="button" data-a="jar/v0/jar.gno" data-b="jarbug/v1/jarbug.gno" aria-pressed="false">jar/v0 to jarbug/v1</button>
+      </div>
+      <p class="diff-note" id="diff-note">Reading Onyx…</p>
+      <pre class="diff" id="diff" aria-label="Line diff between two versions"></pre>
     </div>
-    <p class="note" id="diff-note">reading Onyx…</p>
-    <pre class="diff" id="diff" aria-label="Line diff between two versions"></pre>
   </section>
 
   <section id="proof">
-    <p class="label">// 07 · Proof</p>
-    <h2 data-scramble>Every transaction, with its hash.</h2>
-    <p class="lead">Packages are under <code>g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q</code> on <code>onyx-1</code>. Click a hash to copy it. The full log is <code>docs/evidence/onyx-1.md</code>.</p>
-    <table>
-      <thead><tr><th>Step</th><th>Call</th><th>Result</th><th>Gas</th><th>Block</th><th>Tx hash</th></tr></thead>
-      <tbody id="txs"></tbody>
-    </table>
-    <p class="note" style="margin-top:28px">Tests: 24 unit tests for the package and 7 filetests that run the full move, the refusals, every page state, the broken successor, the thaw, a stopped successor with escaped notes, and v0 → v1 → v2. <code>scripts/check.sh</code> runs them with lint and format checks.</p>
+    <div class="wrap">
+      <div class="head">
+        <h2>Every transaction, with its hash.</h2>
+        <p class="lead">Packages are under <code>g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q</code> on <code>onyx-1</code>. Click a hash to copy it. The full log is in <code>docs/evidence/</code>.</p>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Step</th><th>Call</th><th>Result</th><th>Gas</th><th>Block</th><th>Tx hash</th></tr></thead>
+          <tbody id="txs"></tbody>
+        </table>
+      </div>
+      <p class="note">Tests: 24 unit tests for the package and 7 filetests that run the full move, the refusals, every page state, the broken successor, the thaw, a stopped successor with escaped notes, and v0 to v1 to v2. <code>scripts/check.sh</code> runs them with lint and format checks.</p>
+    </div>
   </section>
 </main>
 
 <footer>
-  <span>Molt · built for Gnome Tavern on gno.land</span>
-  <span><a href="https://onyx.testnets.gno.land/p/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/molt/v0">p/molt/v0</a> · <a href="https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v0">jar/v0</a> · <a href="https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jarbug/v1">jarbug/v1</a> · <a href="https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v1">jar/v1</a> · <a href="https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v2">jar/v2</a></span>
+  <div class="wrap">
+    <span>Molt, built for Gnome Tavern on gno.land. MIT license.</span>
+    <nav aria-label="Links">
+      <a href="https://github.com/KingClaszzz/molt">GitHub</a>
+      <a href="https://github.com/KingClaszzz/molt/blob/main/docs/DESIGN.md">Design notes</a>
+      <a href="https://github.com/KingClaszzz/molt/tree/main/docs/evidence">Evidence</a>
+      <a href="https://github.com/KingClaszzz/molt/tree/main/p/molt/v0">Package source</a>
+    </nav>
+  </div>
 </footer>
 
 <script>
-// The page is written for Onyx; ?net=mainnet (the default) rewrites its
-// links, commands and labels for gno.land mainnet.
+// The page is written for Onyx; ?net=mainnet (the default) or ?net=local
+// rewrites its links, commands and labels for that network.
 const NETS = {
-  mainnet: { rpc: "https://rpc.gno.land:443", web: "https://gno.land", chain: "gnoland-1", label: "mainnet", fee: "200000ugnot" },
-  onyx: { rpc: "https://rpc.onyx.testnets.gno.land:443", web: "https://onyx.testnets.gno.land", chain: "onyx-1", label: "Onyx", fee: "1000000ugnot" },
+  mainnet: { rpc: "https://rpc.gno.land:443", web: "https://gno.land", chain: "gnoland-1", label: "gno.land mainnet", fee: "200000ugnot",
+    short: "not deployed", missing: "Not deployed on gno.land mainnet yet." },
+  onyx: { rpc: "https://rpc.onyx.testnets.gno.land:443", web: "https://onyx.testnets.gno.land", chain: "onyx-1", label: "Onyx", fee: "1000000ugnot",
+    short: "in review", missing: `Uploaded, and waiting for Onyx's automatic package review, which has stalled since 12 Dec (<a href="https://github.com/gnolang/gno/issues/6527">gnolang/gno#6527</a>).` },
+  local: { rpc: "http://127.0.0.1:26657", web: "http://127.0.0.1:8888", chain: "dev", label: "local node", fee: "1000000ugnot",
+    short: "not deployed", missing: "Not deployed on this node." },
 };
-const NET_ID = NETS[new URLSearchParams(location.search).get("net")] ? new URLSearchParams(location.search).get("net") : "mainnet";
+const q = new URLSearchParams(location.search).get("net");
+const NET_ID = NETS[q] ? q : "mainnet";
 const NET = NETS[NET_ID];
 const RPC = NET.rpc;
 const NS = "gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q";
@@ -375,14 +546,13 @@ const NS = "gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q";
 if (NET_ID !== "onyx") {
   const swap = t => t.replaceAll("https://rpc.onyx.testnets.gno.land:443", NET.rpc).replaceAll("https://onyx.testnets.gno.land", NET.web)
     .replaceAll("onyx-1", NET.chain).replaceAll("-gas-fee 1000000ugnot", "-gas-fee " + NET.fee).replaceAll("Onyx", NET.label);
+  const kept = n => n.closest("[data-keep], script");
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT,
-    { acceptNode: n => n.parentElement.closest("[data-keep], script") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+    { acceptNode: n => kept(n.parentElement) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
   for (let n; (n = walk.nextNode());) n.nodeValue = swap(n.nodeValue);
-  document.querySelectorAll("a[href]").forEach(a => a.setAttribute("href", swap(a.getAttribute("href"))));
+  document.querySelectorAll("a[href]").forEach(a => kept(a) || a.setAttribute("href", swap(a.getAttribute("href"))));
 }
-const sw = document.getElementById("net-switch");
-sw.textContent = NET_ID === "onyx" ? "Mainnet" : "Onyx";
-sw.href = "?net=" + (NET_ID === "onyx" ? "mainnet" : "onyx");
+document.querySelectorAll(".net a").forEach(a => { if (a.dataset.net === NET_ID) a.setAttribute("aria-current", "page"); });
 
 // [step, call, from, ok, gas, height, hash, chain answer], per network;
 // copied from docs/evidence/<chain-id>.md
@@ -391,6 +561,8 @@ const TXS = {
   ],
   onyx: [
   ],
+  local: [
+  ],
 }[NET_ID];
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -398,7 +570,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;",
 const gnot = u => (u / 1e6).toLocaleString("en-US", { maximumFractionDigits: 6 }) + " GNOT";
 const short = d => d ? d.slice(0, 10) + "…" + d.slice(-6) : "–";
 const rel = p => p.replace(NS + "/", "");
-const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+const plural = (n, w) => n.toLocaleString("en-US") + " " + w + (n === 1 ? "" : "s");
 
 async function rpc(method, params) {
   const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" },
@@ -417,19 +589,51 @@ async function move(pkg) {
 }
 
 const COLORS = { live: "var(--ok)", open: "var(--ok)", announced: "var(--warn)", importing: "var(--warn)",
-  "moving in": "var(--warn)", "moving out": "var(--warn)", frozen: "var(--v1)", moved: "var(--fg-3)",
-  pending: "var(--fg-3)", stopped: "var(--bad)" };
+  "moving in": "var(--warn)", "moving out": "var(--warn)", frozen: "var(--v1)", stopped: "var(--bad)" };
+
+// Restart a one-shot CSS animation on el.
+function replay(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+
+// Fill a <dl> and flash every value that differs from the last read.
+// Returns true on the first fill.
+function setRows(dl, rows) {
+  const old = {};
+  dl.querySelectorAll("dt").forEach(dt => { old[dt.textContent] = dt.nextElementSibling.innerHTML; });
+  const first = !dl.dataset.ready;
+  dl.innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("");
+  dl.dataset.ready = "1";
+  if (!first) dl.querySelectorAll("dt").forEach(dt => {
+    const dd = dt.nextElementSibling;
+    if (old[dt.textContent] !== dd.innerHTML) dd.classList.add("bump");
+  });
+  return first;
+}
 
 function paint(id, state, steps, rows, msg) {
-  const lane = $("#" + id);
-  $(".state", lane).innerHTML = `<span class="dot" style="background:${COLORS[state] || "var(--fg-4)"}"></span>${esc(state)}`;
+  const lane = $("#" + id), pill = $(".state", lane);
+  if (lane.dataset.ready && pill.textContent !== state) replay(pill, "pop");
+  lane.dataset.ready = "1";
+  pill.textContent = state;
+  pill.style.setProperty("--s", COLORS[state] || "var(--fg-3)");
   const idx = steps.indexOf(state);
-  lane.querySelectorAll(".track span").forEach((s, i) => s.classList.toggle("on", i <= idx));
-  $("dl", lane).innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("");
+  lane.querySelectorAll(".track li").forEach((s, i) => s.classList.toggle("on", i <= idx));
+  setRows($("dl", lane), rows);
   $(".msg", lane).innerHTML = msg;
 }
 
-const waiting = id => paint(id, "not enabled", [], [], `Deployed, waiting for ${NET.label} to enable the package. New packages go through an automatic review.`);
+const waiting = id => paint(id, NET.short, [], [], NET.missing);
+
+// The arrow between two versions shows how far the move between them got.
+function link(id, o) {
+  const el = $("#" + id);
+  const [s, text] = !o ? ["idle", ""]
+    : o.state === "moved" ? ["done", "moved"]
+    : o.state === "frozen" ? ["active", `copying ${o.cursor} of ${o.total}`]
+    : o.state === "announced" ? ["active", "announced"]
+    : ["idle", "not started"];
+  el.dataset.s = s;
+  $("span", el).textContent = text;
+}
 
 // Source side: the move out of a realm.
 function outRows(o, h) {
@@ -458,21 +662,50 @@ function inRows(i) {
   return [rows, msg];
 }
 
-let lastHeight = 0;
+// The hero receipt: the v0 to v1 move and whether its two sides agree.
+function receipt(v0, v1) {
+  const head = $("#r-head"), dl = $("#r-rows"), empty = $("#r-empty");
+  empty.hidden = !(v0.error || v1.error);
+  if (v0.error || v1.error) { head.innerHTML = NET.missing; dl.innerHTML = ""; return; }
+  const out = v0.out, inn = v1.in;
+  const done = inn.state === "open", match = done && out.digest === inn.digest;
+  const text = match ? "Moved, and every check passed."
+    : done ? "Opened, but the digests differ."
+    : out.state === "frozen" ? `Copying: ${out.cursor} of ${plural(out.total, "record")}.`
+    : out.state === "announced" ? "Announced. The notice period is running."
+    : "Not started.";
+  if (dl.dataset.ready && head.textContent !== text) replay(head, "pop");
+  head.textContent = text;
+  head.classList.toggle("ok-t", match);
+  head.classList.toggle("bad-t", done && !match);
+  const rows = [["v0", out.state], ["v1", inn.state]];
+  if (done) rows.push(["records", `${out.total} sealed, ${inn.count} stored`], ["coins", gnot(inn.coins)],
+    ["v0 digest", short(out.digest)], ["v1 digest", short(inn.digest)], ["opened", `block ${inn.openedAt}`]);
+  if (setRows(dl, rows.map(([k, v]) => [k, esc(v)]))) {
+    [...dl.children].forEach((el, i) => el.style.setProperty("--i", i >> 1));
+    dl.classList.add("enter");
+    setTimeout(() => dl.classList.remove("enter"), 1000); // so later changes can flash
+  }
+}
+
 async function refresh() {
   try {
     const [st, v0, v1, v2, bug] = await Promise.all([rpc("status", {}),
       move(NS + "/jar/v0"), move(NS + "/jar/v1"), move(NS + "/jar/v2"), move(NS + "/jarbug/v1")]);
-    const h = lastHeight = +st.sync_info.latest_block_height;
-    $("#h-height").textContent = "block " + h.toLocaleString("en-US");
+    const h = +st.sync_info.latest_block_height;
+    const hh = $("#h-height"), ht = `${NET.label}, block ${h.toLocaleString("en-US")}`;
+    if (hh.textContent !== ht) { hh.textContent = ht; replay(hh, "tick"); }
+    receipt(v0, v1);
 
     if (v0.error) waiting("lane-v0"); else paint("lane-v0", v0.out.state, ["live", "announced", "frozen", "moved"], ...outRows(v0.out, h));
+    link("link-a", v0.error || v1.error ? null : v0.out);
+    link("link-b", v1.error || v2.error ? null : v1.out);
 
     if (bug.error) waiting("lane-bug"); else {
       const stopped = !v0.error && v0.out.burned.some(p => p.endsWith("/jarbug/v1"));
       const [rows, msg] = inRows(bug.in);
       paint("lane-bug", stopped ? "stopped" : bug.in.state, ["pending", "importing", "stopped"], rows,
-        stopped ? "Its copy did not match v0, v0 was thawed, and it can never take over v0. It holds no coins." : msg);
+        stopped ? "Finish found a different digest and refused. v0 was thawed, and jarbug can never take over v0. It holds no coins." : msg);
     }
 
     if (v1.error) waiting("lane-v1"); else {
@@ -486,29 +719,26 @@ async function refresh() {
 
     const out = v0.error ? null : v0.out, inn = v1.error ? null : v1.in;
     const done = out && inn && inn.state === "open";
-    $("#r-v0").textContent = out ? out.state : "not enabled yet";
-    $("#r-v1").textContent = inn ? (inn.state === "open" ? "open" : inn.state) : "not enabled yet";
-    $("#r-count").textContent = done ? `${out.total} sealed · ${inn.count} stored` : "–";
-    $("#r-coins").textContent = done ? gnot(inn.coins) : "–";
     const match = done && out.digest === inn.digest;
-    $("#r-digest").innerHTML = match ? `<span class="ok-t">${short(out.digest)} · match</span>` : "–";
     $("#check").innerHTML = done
-      ? `<span>v0 sealed ${short(out.digest)}</span><span>v1 stored ${short(inn.digest)}</span>` +
-        (match ? `<span class="ok">✓ same digest</span>` : `<span class="bad">✗ different</span>`)
+      ? `<span>v0 sealed <span class="mono">${short(out.digest)}</span></span><span>v1 stored <span class="mono">${short(inn.digest)}</span></span>` +
+        (match ? `<span class="ok-t">Same digest</span>` : `<span class="bad-t">Different digests</span>`)
       : "";
 
-    // The v1 → v2 move, for the Try it section.
-    let now = `Waiting for ${NET.label} to enable the packages.`;
+    // The v1 to v2 move, for the Try it section.
+    let now = NET.missing, cls = "";
     if (!v1.error && !v2.error) {
       const o = v1.out;
-      if (v2.in.state === "open") now = `Done: v2 opened at block ${v2.in.openedAt} with ${plural(v2.in.count, "jar")} and ${gnot(v2.in.coins)}.`;
-      else if (o.state === "frozen") now = `Someone is copying now: ${o.cursor} of ${plural(o.total, "jar")}. Call Finish on v2 when all are copied.`;
-      else if (o.state === "announced" && o.checkedInAt && h >= o.exportFrom) now = "Open now: nobody has started the move yet.";
-      else if (o.state === "announced" && o.checkedInAt) now = `The notice period ends in ${plural(o.exportFrom - h, "block")}.`;
-      else if (o.state === "live" && o.burned.some(p => p.endsWith("/jar/v2"))) now = "Someone pulled and did not finish, so v1 was thawed and v2 is burned.";
+      if (v2.in.state === "open") { now = `Done: v2 opened at block ${v2.in.openedAt} with ${plural(v2.in.count, "jar")} and ${gnot(v2.in.coins)}.`; cls = "ok-t"; }
+      else if (o.state === "frozen") { now = `Someone is copying now: ${o.cursor} of ${plural(o.total, "jar")}. Call Finish on v2 when all are copied.`; cls = "warn-t"; }
+      else if (o.state === "announced" && o.checkedInAt && h >= o.exportFrom) { now = "Open now. Nobody has started the move yet."; cls = "ok-t"; }
+      else if (o.state === "announced" && o.checkedInAt) { now = `The notice period ends in ${plural(o.exportFrom - h, "block")}.`; cls = "warn-t"; }
+      else if (o.state === "live" && o.burned.some(p => p.endsWith("/jar/v2"))) { now = "Someone pulled and did not finish, so v1 was thawed and v2 is burned."; cls = "bad-t"; }
       else now = "Not announced yet.";
     }
-    $("#try-now").textContent = now;
+    const tn = $("#try-now");
+    tn.innerHTML = cls ? esc(now) : now;
+    tn.className = "panel now " + cls;
   } catch (e) {
     $("#h-height").textContent = "RPC unreachable, retrying";
   }
@@ -535,15 +765,34 @@ function lineDiff(a, b) {
   return ops;
 }
 
+// The switch's background slides to the chosen button (clip-path, so the
+// buttons' widths can differ without animating width).
+function placeInd(btn) {
+  const p = $("#pairs"), s = p.style;
+  s.setProperty("--l", btn.offsetLeft + "px");
+  s.setProperty("--r", p.clientWidth - btn.offsetLeft - btn.offsetWidth + "px");
+  s.setProperty("--t", btn.offsetTop + "px");
+  s.setProperty("--b", p.clientHeight - btn.offsetTop - btn.offsetHeight + "px");
+}
+const pressed = () => $('#pairs button[aria-pressed="true"]');
+placeInd(pressed());
+requestAnimationFrame(() => $("#pairs").classList.add("ready"));
+addEventListener("resize", () => placeInd(pressed()));
+document.fonts.ready.then(() => placeInd(pressed()));
+
 async function showDiff(btn) {
   document.querySelectorAll("#pairs button").forEach(x => x.setAttribute("aria-pressed", x === btn));
+  placeInd(btn);
   const { a, b } = btn.dataset;
+  $("#diff").classList.add("swap");
   const [fa, fb] = await Promise.all([file(NS + "/" + a), file(NS + "/" + b)]).catch(() => [null, null]);
+  $("#diff").classList.remove("swap");
   if (fa === null || fb === null) {
-    $("#diff-note").textContent = `Not readable on ${NET.label} yet. The same files are in the repo under r/.`;
-    $("#diff").innerHTML = "";
+    $("#diff-note").innerHTML = `Not readable on ${esc(NET.label)} yet. The same files are in the repo under <a href="https://github.com/KingClaszzz/molt/tree/main/r">r/</a>.`;
+    $("#diff").hidden = true;
     return;
   }
+  $("#diff").hidden = false;
   const ops = lineDiff(fa.split("\n"), fb.split("\n"));
   const near = ops.map((_, k) => ops.slice(Math.max(0, k - 3), k + 4).some(o => o[0] !== " "));
   let html = "", skipped = 0;
@@ -554,7 +803,7 @@ async function showDiff(btn) {
   });
   if (skipped) html += `<span class="ln gap" data-n="">⋯ ${plural(skipped, "unchanged line")}</span>`;
   const adds = ops.filter(o => o[0] === "+").length, dels = ops.filter(o => o[0] === "-").length;
-  $("#diff-note").innerHTML = `${esc(a)} → ${esc(b)}: ${adds} lines added, ${dels} removed. Line numbers are the new file's, or the old file's on removed lines. ` +
+  $("#diff-note").innerHTML = `${esc(a)} to ${esc(b)}: ${adds} lines added, ${dels} removed. Line numbers are the new file's, or the old file's on removed lines. ` +
     `<a href="${NET.web}${NS.slice(8)}/${esc(b.split("/").slice(0, -1).join("/"))}$source">Full source on gnoweb</a>.`;
   $("#diff").innerHTML = html;
 }
@@ -564,41 +813,66 @@ showDiff($("#pairs button"));
 function renderTxs() {
   $("#txs").innerHTML = TXS.length ? TXS.map(([step, call, from, ok, gas, height, hash]) => `<tr>
     <td>${esc(step)}</td><td class="mono">${esc(call)}</td>
-    <td class="${ok ? "ok-t" : "fail-t"}">${ok ? "ok" : "refused"}</td>
+    <td class="${ok ? "ok-t" : "bad-t"}">${ok ? "ok" : "refused"}</td>
     <td class="mono">${gas.toLocaleString("en-US")}</td><td class="mono">${height}</td>
-    <td><button class="hash" title="Copy" data-h="${esc(hash)}">${esc(hash.slice(0, 12))}…</button></td></tr>`).join("")
-    : `<tr><td colspan="6">No transactions logged yet.</td></tr>`;
+    <td><button class="hash" type="button" title="Copy" data-h="${esc(hash)}">${esc(hash.slice(0, 12))}…</button></td></tr>`).join("")
+    : `<tr><td colspan="6">No transactions on ${esc(NET.label)} yet. The local run is in <a href="https://github.com/KingClaszzz/molt/blob/main/docs/evidence/dev.md">docs/evidence/dev.md</a>.</td></tr>`;
   const refused = TXS.filter(t => !t[3]);
   $("#refused").innerHTML = refused.length ? refused.map(([, call, from, , , height, , answer]) => `<tr>
     <td class="mono">${esc(call)}</td><td>${esc(from)}</td><td class="mono">${height}</td><td class="err">${esc(answer)}</td></tr>`).join("")
-    : `<tr><td colspan="4">The demo has not run on ${NET.label} yet.</td></tr>`;
+    : `<tr><td colspan="4">The demo has not run on ${esc(NET.label)} yet. The 14 refusals from the local run are in <a href="https://github.com/KingClaszzz/molt/blob/main/docs/evidence/dev.md">docs/evidence/dev.md</a>.</td></tr>`;
 }
 $("#txs").addEventListener("click", e => {
   const b = e.target.closest(".hash"); if (!b) return;
   navigator.clipboard.writeText(b.dataset.h).then(() => { b.textContent = "copied"; setTimeout(renderTxs, 900); });
 });
+$("#copy-cmds").addEventListener("click", e => {
+  const b = e.currentTarget;
+  navigator.clipboard.writeText($("#cmds").textContent).then(() => {
+    b.textContent = "Copied"; b.classList.add("done");
+    setTimeout(() => { b.textContent = "Copy"; b.classList.remove("done"); }, 1400);
+  });
+});
 
-// Headings decode from random glyphs once, the first time they scroll into view.
-function scramble(el) {
-  el.setAttribute("aria-label", el.textContent);
-  const final = el.textContent, glyphs = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0123456789#/[]<>";
-  let frame = 0; const total = 32;
-  const tick = () => {
-    const done = Math.floor(final.length * frame / total);
-    el.textContent = final.slice(0, done) + final.slice(done).replace(/\S/g, () => glyphs[Math.random() * glyphs.length | 0]);
-    if (frame++ < total) requestAnimationFrame(tick); else el.textContent = final;
-  };
-  tick();
-}
-if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); scramble(e.target); } }));
-  document.querySelectorAll("[data-scramble]").forEach(el => io.observe(el));
-}
+// Hovering a realm lights the arrows into and out of it.
+const LINKS = { "lane-v0": ["link-a"], "lane-v1": ["link-a", "link-b"], "lane-v2": ["link-b"] };
+Object.entries(LINKS).forEach(([lane, ids]) => {
+  const hot = on => ids.forEach(id => $("#" + id).classList.toggle("hot", on));
+  $("#" + lane).addEventListener("mouseenter", () => hot(true));
+  $("#" + lane).addEventListener("mouseleave", () => hot(false));
+});
 
-addEventListener("scroll", () => {
-  const d = document.documentElement;
-  $("#progress").style.width = (100 * d.scrollTop / (d.scrollHeight - d.clientHeight)) + "%";
-}, { passive: true });
+// Each code note and the function it explains highlight each other.
+const RANGES = { 54: [53, 55], 60: [59, 61], 66: [65, 67] };
+function focusLine(n) {
+  const r = RANGES[n], pre = $("#code-pre"), notes = $("#notes");
+  pre.classList.toggle("focusing", !!r);
+  notes.classList.toggle("focusing", !!r);
+  pre.querySelectorAll(".ln").forEach(l => l.classList.toggle("focus", !!r && +l.dataset.n >= r[0] && +l.dataset.n <= r[1]));
+  notes.querySelectorAll("div").forEach(d => d.classList.toggle("focus", d.dataset.line == n));
+}
+$("#notes").querySelectorAll("[data-line]").forEach(d => {
+  d.addEventListener("mouseenter", () => focusLine(d.dataset.line));
+  d.addEventListener("mouseleave", () => focusLine(null));
+});
+$("#code-pre").addEventListener("mouseover", e => {
+  const l = e.target.closest(".ln"); if (!l) return;
+  const n = Object.keys(RANGES).find(k => +l.dataset.n >= RANGES[k][0] && +l.dataset.n <= RANGES[k][1]);
+  focusLine(n || null);
+});
+$("#code-pre").addEventListener("mouseleave", () => focusLine(null));
+
+// Section heads and the realm flow come in once; the nav marks the section in view.
+const reveal = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) { e.target.classList.add("in"); reveal.unobserve(e.target); }
+}), { threshold: .15 });
+document.querySelectorAll(".head, .flow, .realm.bug").forEach(el => reveal.observe(el));
+const navLinks = [...document.querySelectorAll(".bar nav a")];
+const spy = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  navLinks.forEach(a => a.toggleAttribute("aria-current", a.getAttribute("href") === "#" + e.target.id));
+}), { rootMargin: "-40% 0px -55% 0px" });
+document.querySelectorAll("main section[id]").forEach(s => spy.observe(s));
 
 renderTxs();
 refresh();
