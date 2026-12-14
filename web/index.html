@@ -99,7 +99,9 @@ table { width: 100%; border-collapse: collapse; font-size: .9375rem; }
 th { font-weight: 500; font-size: .8125rem; color: var(--fg-3); text-align: left; padding: 0 16px 12px 0; border-bottom: 1px solid var(--line-2); white-space: nowrap; }
 td { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--fg-2); }
 td.mono { font-family: var(--mono); font-size: .8125rem; }
-td.err { color: var(--bad); font: 400 .8125rem var(--mono); }
+td.err { color: var(--bad); font: 400 .8125rem var(--mono); overflow-wrap: anywhere; }
+.tx-src { margin: -32px 0 0; }
+#refused td:not(.err), #txs td { white-space: nowrap; }
 .versus { min-width: 760px; }
 .versus td:first-child { color: var(--fg-3); width: 19%; }
 .versus th:last-child, .versus td:last-child { color: var(--fg); }
@@ -517,6 +519,7 @@ gnokey maketx call \
         <h2>The calls Molt refused.</h2>
         <p class="lead">We broadcast these without simulating first, so each one went into a block and failed there. The rows come from the transaction log.</p>
       </div>
+      <p class="note tx-src" hidden></p>
       <div class="scroll">
         <table>
           <thead><tr><th>Call</th><th>From</th><th>Block</th><th>Chain answer</th></tr></thead>
@@ -559,8 +562,9 @@ gnokey maketx call \
     <div class="wrap">
       <div class="head">
         <h2>Every transaction, with its hash.</h2>
-        <p class="lead">Packages are under <code>g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q</code> on <code>onyx-1</code>. Click a hash to copy it. The full log is in <code>docs/evidence/</code>.</p>
+        <p class="lead">Packages are published under <code>g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q</code>. Click a hash to copy it. The full log is in <code>docs/evidence/</code>.</p>
       </div>
+      <p class="note tx-src" hidden></p>
       <div class="scroll">
         <table>
           <thead><tr><th>Step</th><th>Call</th><th>Result</th><th>Gas</th><th>Block</th><th>Tx hash</th></tr></thead>
@@ -614,14 +618,48 @@ document.querySelectorAll(".net a").forEach(a => { if (a.dataset.net === NET_ID)
 
 // [step, call, from, ok, gas, height, hash, chain answer], per network;
 // copied from docs/evidence/<chain-id>.md
-const TXS = {
+// Fill with: python3 scripts/txs.py docs/evidence/<chain-id>.md
+const TXS_BY_NET = {
   mainnet: [
   ],
   onyx: [
   ],
   local: [
+    ["save", "jar/v0.Deposit", "demo-alice", true, 6468479, 4, "lsoCmjUll6Nkn1DCZ/nuctJ219U0VkcJbroPHMA/guQ=", ""],
+    ["save", "jar/v0.Deposit", "demo-bob", true, 6409716, 6, "CPEU5DZj54pSfeiEsqfEMY8zvokQMxeblY2e9EQuXDI=", ""],
+    ["save", "jar/v0.Deposit", "demo-carol", true, 6948715, 8, "EdbxWHrZZNc/Dpu332N6HRNzNJ/iA63iL8df8oXaLMQ=", ""],
+    ["announce-bug", "jar/v0.Announce", "demo-alice", false, 1364238, 10, "oDmu4BLP0/0gRsqZSnIqHJC5M2yhBxCAOBYJ3KC+dac=", "jar: admin only"],
+    ["announce-bug", "jar/v0.Announce", "molt-dev", true, 4921091, 12, "nhNXRKzQkXaQ+j9m+TAiwCnq3R0F9ALSOOj0nWaIh/0=", ""],
+    ["announce-bug", "jarbug/v1.Pull", "demo-carol", false, 4422627, 14, "UslYgc89Ui71amlxZuZINohA5QTP4isJhKU711p84TM=", "molt: successor has not checked in"],
+    ["announce-bug", "jarbug/v1.Ready", "demo-carol", true, 4589847, 16, "8KCwnohd0rGu3gm23W1R6TDxcdUHKMZQyTPUR1DVIRs=", ""],
+    ["announce-bug", "jarbug/v1.Pull", "demo-carol", false, 4426322, 18, "UTQh/Bn4EMVZEW3JOeXRUQhQk1wNTF1rbF7Qr4qK+Uo=", "molt: notice period has not ended"],
+    ["bug", "jarbug/v1.Pull", "demo-carol", true, 12339471, 52, "YbhwX8Y42gaWRfOdDiUPBf6jdUYTWmYoU+3TCKZ4Kbw=", ""],
+    ["bug", "jar/v0.Withdraw", "demo-bob", false, 3337605, 54, "D39cxDfjaSOnszAx/5GZIu+uvIPVHaq/SwahY80FSds=", "molt: frozen while moving to the successor"],
+    ["bug", "jarbug/v1.Finish", "demo-carol", false, 8539185, 56, "SM3O9AoemO9Agwgnb29AErvYXSCJaVmpT8FgRXeKsbU=", "molt: digest mismatch: sealed 0f16884c88fac977ce80e21bcee9dde8069f86da69947bb8d6ae31b739fb202b, stored 9cdc7989acd4eb56af9fc08ced8174d62cc2d26766738e401b1fd5035328cb42"],
+    ["thaw", "jar/v0.Thaw", "demo-carol", true, 4226731, 179, "LTnU6aRupku5Ak6ZegscvtVbnKe2nowB6l1FmSw6qek=", ""],
+    ["thaw", "jar/v0.Announce", "molt-dev", false, 4304273, 181, "TWOLUx8JP855BB6IBd9iMmwqnYVEjnDTAN/vWKtWeTI=", "molt: successor was thawed and cannot be announced again"],
+    ["announce", "jar/v0.Announce", "molt-dev", true, 4974136, 183, "TdnvcP+vJ3Ifr+DEMMmXFPP8A020D7YkVo7oONd8PGE=", ""],
+    ["announce", "jar/v1.Ready", "demo-carol", true, 4845804, 185, "DA0fCsuqqJ61LWGrX0rIgcAWpgN3ebeYlW0hhCFeCS0=", ""],
+    ["attacks", "jar/v0.Export", "demo-bob", false, 3514919, 187, "8aMLqit/02M4A0yKc6HPqOCDpyHYikvX82s/dpq5e9s=", "molt: caller is not the announced successor"],
+    ["attacks", "jar/v0.Seal", "demo-bob", false, 3515252, 189, "lbrOexLQS4EKUbm4FbjgJvjxzDO/4IYChrWtrCT7j/U=", "molt: caller is not the announced successor"],
+    ["attacks", "jar/v1.Pull", "demo-bob", false, 4662239, 191, "SaE5t0zbKTVT3AauvlZfvJOATN3DlKFhMGI1voCVSAM=", "molt: notice period has not ended"],
+    ["attacks", "jar/v1.Deposit", "demo-bob", false, 4175001, 193, "yKewVxP91b/0Qp1uQQ0G//79+OnyqzjUZYFAOabL210=", "molt: not open until the migration finishes"],
+    ["attacks", "jarbug/v1.Pull", "demo-bob", false, 4399328, 195, "FrQwdrKkj1gsbUVDLNRUwoJXxQGPNKlYnRdtm8kzW84=", "molt: caller is not the announced successor"],
+    ["attacks", "jar/v1.Announce", "molt-dev", false, 3894792, 197, "EKVyqkW6zvHAM59hJL/a+EgO9+ZODtY3EbDoOWwOkZE=", "molt: not open until the migration finishes"],
+    ["pull", "jar/v1.Pull", "demo-carol", true, 12982446, 230, "3PC9oAZPP7TFG4DtwAZY4RpoY2mANfR/2iLK/MGOdM4=", ""],
+    ["pull", "jar/v0.Withdraw", "demo-alice", false, 3339923, 232, "krL/zUvhRr+JIWqY77tMHjEktjxh1mcm6mYIEPwY4fA=", "molt: frozen while moving to the successor"],
+    ["finish", "jar/v1.Finish", "demo-carol", true, 9068881, 234, "IBuVdlh6JASnpeGCGD+HwU7U3sFbnJ2hWuu+Ku5jCK8=", ""],
+    ["finish", "jar/v0.Withdraw", "demo-alice", false, 3339809, 236, "1fF6qPl9nBiFi+KYBoqwrgamHDrszKO1p6vUQEm9/XQ=", "molt: moved to the successor"],
+    ["use", "jar/v1.Withdraw", "demo-bob", true, 7290707, 238, "fPh0Ati4A2Pr83HS+3YBCnMW8dm1sJOt0013vcT0piQ=", ""],
+    ["use", "jar/v1.SetGoal", "demo-bob", true, 6322142, 240, "xYT82MJtbwG57+HASJIG1PyjS8dULxUIzCpUZr6X8KQ=", ""],
+    ["use", "jar/v1.Deposit", "demo-alice", true, 7476738, 242, "QvqKFq4z041EnhFHIJBVXaXghbG/cgFj27z8Pg4BGqM=", ""],
+    ["next", "jar/v1.Announce", "molt-dev", true, 5255225, 244, "wusqLhDIYERYzuF+RyZWYb3OE2A0ENEzQF6Qx7SwLrU=", ""],
+    ["next", "jar/v2.Ready", "demo-bob", true, 5170631, 246, "ACMz1ZMmLhZ6nbCyUm+oSMvXsrE+g2WHwfIJv4xlelE=", ""],
   ],
-}[NET_ID];
+};
+// Until a network has its own run, the tables show the local one, labelled.
+const TX_NET = TXS_BY_NET[NET_ID].length ? NET_ID : "local";
+const TXS = TXS_BY_NET[TX_NET];
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -1003,6 +1041,10 @@ const spy = new IntersectionObserver(es => es.forEach(e => {
 }), { rootMargin: "-40% 0px -55% 0px" });
 document.querySelectorAll("main section[id]").forEach(s => spy.observe(s));
 
+if (TX_NET !== NET_ID) document.querySelectorAll(".tx-src").forEach(p => {
+  p.hidden = false;
+  p.innerHTML = `The demo has not run on ${esc(NET.label)} yet. These rows are from the full run on a local node with the same code; heights and hashes are local. Log: <a href="https://github.com/KingClaszzz/molt/blob/main/docs/evidence/dev.md">docs/evidence/dev.md</a>.`;
+});
 renderTxs();
 refresh();
 setInterval(refresh, 6000);
