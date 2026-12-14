@@ -4,7 +4,7 @@
 
 <p align="center">Move a Gno realm's records and coins to its next version, and have the chain check that nothing was lost before the new version opens.</p>
 
-<p align="center"><a href="web/index.html"><b>Status page</b></a> · <a href="docs/DESIGN.md">Design and threat model</a> · <a href="docs/evidence/">Evidence</a> · <a href="https://onyx.testnets.gno.land/p/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/molt/v0">Package on Onyx</a> · <a href="https://github.com/gnolang/gno/issues/1835">gnolang/gno#1835</a></p>
+<p align="center"><a href="https://molt-five.vercel.app/"><b>Live status page</b></a> · <a href="docs/DESIGN.md">Design and threat model</a> · <a href="docs/evidence/">Evidence</a> · <a href="p/molt/v0">Package source</a> · <a href="https://github.com/gnolang/gno/issues/1835">gnolang/gno#1835</a></p>
 
 Built for the Gnome Tavern hackathon on gno.land. The demo is staged with our
 own test keys; see [What is staged](#what-is-staged).
@@ -142,6 +142,33 @@ Then v1 opens and its page shows the receipt: records, coins and digest.
 | Checked that nothing was lost | no | no copy is made | no copy is made | count, digest and coins, before the new version opens |
 | If the move fails halfway | two half-filled realms | n/a | n/a | nothing changes; after a deadline anyone can reopen the old version |
 
+### Other work on the same problem
+
+- [RealmRelay](https://github.com/Shruti-Gupta-8/realmrelay), another Gnome
+  Tavern entry, retires a v1 tip jar and lets each user move their own
+  balance to v2 with `MigrateFrom`; v2 checks that the user's coins arrived.
+  It moves balances one user at a time, with no notice period and no
+  deadline. Molt moves every record and the whole escrow, in batches anyone
+  can run, and opens the new version only when the count, the digest and the
+  coins all match. If the move stalls, anyone can reopen the old version.
+- [`moul/gno-contracts` x/upgrade](https://github.com/moul/gno-contracts/pull/240)
+  collects six upgrade patterns. The two that carry data forward are `lazy`
+  (each record is converted on first touch) and `lock` (the successor folds
+  in the predecessor's frozen total); neither describes a check of what was
+  carried. The meta issue
+  [moul/gno-contracts#241](https://github.com/moul/gno-contracts/issues/241)
+  lists "Migration that finishes" as open: a paged `MigrateN(n)` that drains
+  the predecessor in batches, with the gas ceiling of a batch measured. Molt's
+  `Export(max)`, `Seal` and `Finish` do that and check the result at the end;
+  gas per batch is under [Gas and storage](#gas-and-storage). The same item
+  asks whether a migrated record can be reclaimed. Molt does not do that yet
+  (see [Limits](#limits)).
+- [gno-upgradable](https://github.com/notJoon/gno-upgradable) is a proxy:
+  state, coins and tokens stay in one realm, and an approved implementation
+  realm is swapped in after an on-chain delay. Nothing is copied, so schema
+  changes have to be additive. Molt is for when the next version is a new
+  realm with its own data model.
+
 ## Screenshots
 
 The broken successor. `jarbug/v1` cut a note to 16 bytes while it copied it.
@@ -246,9 +273,13 @@ are sent without simulation, so they land in blocks and fail there.
 ## Try it: finish the v1 → v2 move yourself
 
 Once the demo has run on a network, v1 has announced v2 and v2 has checked
-in, and nobody on our side runs the move. You need a key on that network with
-a few GNOT. The commands below are for Onyx; the status page shows them for
-the network it reads.
+in, and nobody on our side runs the move. You need a few GNOT on that network.
+
+The shortest way is the [status page](https://molt-five.vercel.app/#try):
+connect the [Adena](https://adena.app/) wallet and press the buttons. Each
+one sends a single realm call, and is only enabled when the chain would
+accept it. The steps below do the same with `gnokey`, for Onyx; the status
+page shows the commands for the network it reads.
 
 1. Optional: open a jar in v1 first, so your own jar moves with the others.
    ```
@@ -317,7 +348,16 @@ Every method of the package that acts for a realm takes a token parameter,
 same convention as `ExecRlm` in `p/demo/tests`.
 
 `Banner(noun)` on both types returns Markdown for your `Render`, and `JSON()`
-returns the state for clients. The jar realms expose it as `Move()`:
+returns the state for clients. The jar realms expose both through one function:
+
+```go
+func Move() string { return `{"in":` + snk.JSON() + `,"out":` + src.JSON() + `}` }
+```
+
+Any realm that does the same can be read in the status page's Inspect box,
+or linked directly:
+`https://molt-five.vercel.app/?net=onyx&realm=gno.land/r/you/app/v1`.
+From the command line:
 
 ```
 gnokey query vm/qeval -data 'gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v1.Move()' \
@@ -425,6 +465,10 @@ Measured on a local node with that price: deploying the five packages stores
   balances move as records.
 - **A realm has to include a `Source` before it is deployed.** Realms
   already on chain without one can't use Molt to move out.
+- **The old version keeps its copy.** After the move it is read-only but
+  still stores every record, so the storage deposit for that data stays
+  locked. Freeing it would need the old realm to delete its records after
+  `Seal`; the jar realms don't.
 - **No external audit.**
 
 [`docs/DESIGN.md`](docs/DESIGN.md) has the state machine, the digest, the

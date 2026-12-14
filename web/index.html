@@ -159,6 +159,38 @@ td.err { color: var(--bad); font: 400 .8125rem var(--mono); overflow-wrap: anywh
 .try li { padding: 5px 0; }
 .cmd { position: relative; }
 .cmd .btn { position: absolute; top: 10px; right: 10px; }
+.cli-h { margin: 0 0 12px; font-size: .875rem; color: var(--fg-3); }
+.btn:disabled { opacity: .38; cursor: not-allowed; }
+.btn:disabled:hover { background: transparent; border-color: var(--line-2); }
+.btn:disabled:active { transform: none; }
+.wallet { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 16px; font-size: .875rem; color: var(--fg-3); }
+.wallet .on { color: var(--fg-2); font-family: var(--mono); font-size: .8125rem; }
+.try .acts { list-style: none; padding: 0; margin: 20px 0 0; border-top: 1px solid var(--line); counter-reset: act; }
+.try .acts li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.try .acts li::before { counter-increment: act; content: counter(act); color: var(--fg-3); font-variant-numeric: tabular-nums; align-self: start; }
+.try .acts li[hidden] { display: none; }
+.field { font: 400 .875rem var(--sans); color: var(--fg); background: var(--surface-2); border: 1px solid var(--line-2); border-radius: var(--r-in); padding: 7px 10px; min-width: 0; transition: border-color .15s ease; }
+.field:hover { border-color: var(--fg-3); }
+.field:focus { outline: none; border-color: var(--v1); }
+.field-l { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: .8125rem; color: var(--fg-3); }
+.field-l .field { flex: 1; max-width: 260px; }
+.w-out { margin: 16px 0 0; font-size: .875rem; color: var(--fg-2); min-height: 1.6em; overflow-wrap: anywhere; }
+.w-out:empty { margin: 0; min-height: 0; }
+
+/* inspect */
+.inspect { display: flex; gap: 10px; max-width: 640px; }
+.inspect .field { flex: 1; font-size: .8125rem; padding: 9px 12px; }
+.picks { margin: 14px 0 0; font-size: .8125rem; color: var(--fg-3); display: flex; gap: 4px 6px; flex-wrap: wrap; align-items: center; }
+.picks button { font: 400 .8125rem var(--mono); color: var(--fg-2); background: none; border: 1px solid var(--line); border-radius: 7px; padding: 3px 9px; cursor: pointer; transition: color .15s ease, border-color .15s ease, transform .16s var(--ease-out); }
+.picks button:hover { color: var(--fg); border-color: var(--line-2); }
+.picks button:active { transform: scale(.97); }
+#inspect-out:not(:empty) { margin-top: 28px; }
+.in-head { margin: 0 0 14px; font-size: .875rem; color: var(--fg-3); overflow-wrap: anywhere; }
+.in-head b { color: var(--fg); font: 500 .875rem var(--mono); }
+.sides { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; max-width: 880px; }
+.snippet { margin-top: 14px; max-width: 880px; }
+.sides .realm { animation: rise .45s var(--ease-out) both; }
+.sides .realm + .realm { animation-delay: 60ms; }
 
 /* code */
 pre { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-out); padding: 18px 0; overflow-x: auto; font: 400 .8125rem/1.75 var(--mono); }
@@ -344,6 +376,7 @@ pre .ln.focus { background: color-mix(in srgb, var(--v1) 14%, transparent); }
       <a href="#problem">Problem</a>
       <a href="#how">How it works</a>
       <a href="#live">Live</a>
+      <a href="#inspect">Inspect</a>
       <a href="#refusals">Refusals</a>
       <a href="#code">Code</a>
       <a href="#proof">Proof</a>
@@ -473,19 +506,31 @@ pre .ln.focus { background: color-mix(in srgb, var(--v1) 14%, transparent); }
     <div class="wrap">
       <div class="head">
         <h2>Finish the v1 to v2 move yourself.</h2>
-        <p class="lead">v1 has announced v2 and v2 has checked in. We left the rest for visitors: anyone with a key and a little GNOT for gas can run it.</p>
+        <p class="lead">v1 has announced v2 and v2 has checked in. We left the rest for visitors: anyone with the Adena wallet and a little GNOT for gas can run it from this page.</p>
       </div>
       <div class="try">
         <div>
           <p class="panel now" id="try-now">Reading Onyx…</p>
-          <ol>
-            <li>Optional: open a jar in v1 first, so your own jar moves too.</li>
-            <li>Call <code>Pull</code> on jar/v2 to copy the jars.</li>
-            <li>Call <code>Finish</code> on jar/v2. It checks the copy against v1 and opens v2.</li>
-            <li>Come back here: v1 shows moved, v2 shows open, and both show the same digest.</li>
+          <div class="wallet">
+            <button class="btn primary small" id="w-connect" type="button">Connect Adena</button>
+            <span id="w-addr">Not connected</span>
+          </div>
+          <ol class="acts">
+            <li><span>Optional: open a jar in v1, so your own jar moves too.
+              <label class="field-l">Note <input class="field" id="w-note" maxlength="80" value="moving to v2" autocomplete="off"></label></span>
+              <button class="btn small" type="button" data-act="deposit" disabled>Deposit</button></li>
+            <li><span>Copy the jars from v1 into v2. The first pull freezes v1.</span>
+              <button class="btn small" type="button" data-act="pull" disabled>Pull 40</button></li>
+            <li><span>Check the copy against v1 and open v2. One mismatch and nothing changes.</span>
+              <button class="btn small" type="button" data-act="finish" disabled>Finish</button></li>
+            <li hidden><span>The move stalled past its deadline. Reopen v1; v2 is burned.</span>
+              <button class="btn small" type="button" data-act="thaw" disabled>Thaw v1</button></li>
           </ol>
-          <p class="note">If you call <code>Pull</code> and stop, v1 stays frozen and anyone can carry on. If nobody finishes within 2,400 blocks (about 2.4 hours), anyone can thaw v1, and v2 is burned for good.</p>
+          <p class="w-out" id="w-out" aria-live="polite"></p>
+          <p class="note">Then watch the realms above: v1 shows moved, v2 shows open, and both show the same digest. If you pull and stop, v1 stays frozen and anyone can carry on. If nobody finishes within 2,400 blocks (about 2.4 hours), anyone can thaw v1, and v2 is burned for good.</p>
         </div>
+        <div>
+        <p class="cli-h">Or from a terminal, with gnokey</p>
         <div class="cmd">
 <pre class="plain" id="cmds">gnokey maketx call \
   -pkgpath gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v1 \
@@ -509,7 +554,26 @@ gnokey maketx call \
   YOURKEY</pre>
           <button class="btn small" id="copy-cmds" type="button">Copy</button>
         </div>
+        </div>
       </div>
+    </div>
+  </section>
+
+  <section id="inspect">
+    <div class="wrap">
+      <div class="head">
+        <h2>Read any realm that uses Molt.</h2>
+        <p class="lead">Paste a realm path or its gnoweb link. If the realm has a <code>Move()</code> function that returns its Source and Sink, this page shows where its moves stand, read from Onyx.</p>
+      </div>
+      <form class="inspect" id="inspect-form">
+        <label class="sr" for="realm-path">Realm path</label>
+        <input class="field mono" id="realm-path" placeholder="gno.land/r/you/app/v1" spellcheck="false" autocomplete="off" autocapitalize="off">
+        <button class="btn primary small" type="submit">Read</button>
+      </form>
+      <p class="picks" id="picks">Our demo realms: <button type="button" data-p="jar/v0">jar/v0</button><button type="button" data-p="jar/v1">jar/v1</button><button type="button" data-p="jar/v2">jar/v2</button><button type="button" data-p="jarbug/v1">jarbug/v1</button></p>
+      <div id="inspect-out" aria-live="polite"></div>
+      <p class="note">To make your realm readable here, add one function next to its Sink and Source. Leave out <code>in</code> or <code>out</code> if the realm only has one side.</p>
+<pre class="plain snippet">func Move() string { return `{"in":` + snk.JSON() + `,"out":` + src.JSON() + `}` }</pre>
     </div>
   </section>
 
@@ -678,7 +742,7 @@ async function rpc(method, params) {
 async function move(pkg) {
   const res = await rpc("abci_query", { path: "vm/qeval", data: btoa(pkg + ".Move()") });
   const base = res.response.ResponseBase;
-  if (base.Error) return { error: true };
+  if (base.Error) return { error: base.Log || "query failed" };
   const text = new TextDecoder().decode(Uint8Array.from(atob(base.Data), c => c.charCodeAt(0)));
   const m = text.match(/^\("([\s\S]*)" string\)\s*$/);
   return JSON.parse(JSON.parse('"' + m[1] + '"'));
@@ -750,8 +814,8 @@ function outRows(o, h) {
 }
 
 // Sink side: the move into a realm.
-function inRows(i) {
-  const rows = [["jars", String(i.count)]];
+function inRows(i, noun = "jars") {
+  const rows = [[noun, String(i.count)]];
   if (i.state === "open") rows.push(["coins", gnot(i.coins)], ["digest", short(i.digest)]);
   const msg = { pending: "Waiting for its predecessor's move.", importing: "Copying. Not open until Finish passes the checks.",
     open: `Opened at block ${i.openedAt}.` }[i.state];
@@ -835,6 +899,15 @@ async function refresh() {
     const tn = $("#try-now");
     tn.innerHTML = cls ? esc(now) : now;
     tn.className = "panel now " + cls;
+
+    // Which wallet buttons can succeed now; the chain would refuse the rest.
+    const o = !v1.error && !v2.error ? v1.out : null;
+    TRY.deposit = !!o && v1.in.state === "open" && (o.state === "live" || o.state === "announced");
+    TRY.pull = !!o && (o.state === "announced" && o.checkedInAt > 0 && h >= o.exportFrom
+      || o.state === "frozen" && o.cursor < o.total && h < o.thawFrom);
+    TRY.finish = !!o && o.state === "frozen" && o.cursor === o.total && h < o.thawFrom;
+    TRY.thaw = !!o && o.state === "frozen" && h >= o.thawFrom;
+    gate();
   } catch (e) {
     $("#h-height").textContent = "RPC unreachable, retrying";
   }
@@ -1045,6 +1118,139 @@ if (TX_NET !== NET_ID) document.querySelectorAll(".tx-src").forEach(p => {
   p.hidden = false;
   p.innerHTML = `The demo has not run on ${esc(NET.label)} yet. These rows are from the full run on a local node with the same code; heights and hashes are local. Log: <a href="https://github.com/KingClaszzz/molt/blob/main/docs/evidence/dev.md">docs/evidence/dev.md</a>.`;
 });
+// Adena, the gno.land browser wallet: each button sends one realm call,
+// signed and broadcast by the wallet after the user approves it.
+const TRY = { deposit: false, pull: false, finish: false, thaw: false };
+const SEND = NET_ID === "mainnet" ? 100000 : 1000000; // ugnot; the demo divides by 10 on mainnet
+const CALLS = {
+  deposit: () => ["jar/v1", "Deposit", [$("#w-note").value], SEND + "ugnot", 20e6],
+  pull: () => ["jar/v2", "Pull", ["40"], "", 100e6],
+  finish: () => ["jar/v2", "Finish", [], "", 50e6],
+  thaw: () => ["jar/v1", "Thaw", [], "", 20e6],
+};
+const WHY = { deposit: "v1 does not take deposits now", pull: "Nothing to pull now", finish: "Pull every jar first", thaw: "Not past the deadline" };
+let account = "", busy = false;
+$('[data-act="deposit"]').textContent = "Deposit " + gnot(SEND);
+
+function gate() {
+  document.querySelectorAll("[data-act]").forEach(b => {
+    const a = b.dataset.act;
+    b.disabled = busy || !account || !TRY[a];
+    b.title = !account ? "Connect Adena first" : TRY[a] ? "" : WHY[a];
+  });
+  $('[data-act="thaw"]').closest("li").hidden = !TRY.thaw;
+}
+
+function say(html, cls = "") { const o = $("#w-out"); o.innerHTML = html; o.className = "w-out " + cls; }
+
+async function connect() {
+  const w = window.adena;
+  if (!w) {
+    say(`Adena is not installed in this browser. Get it from <a href="https://adena.app/">adena.app</a>, or use the gnokey commands.`);
+    return;
+  }
+  try {
+    await w.AddEstablish("Molt"); // answers "already connected" after the first time
+    let acc = await w.GetAccount();
+    if (acc.status === "success" && acc.data.chainId !== NET.chain) {
+      await w.SwitchNetwork(NET.chain);
+      acc = await w.GetAccount();
+    }
+    if (acc.status !== "success") throw new Error(acc.message || "Adena did not share an account.");
+    if (acc.data.chainId !== NET.chain) throw new Error(`Adena is on ${acc.data.chainId}. Switch it to ${NET.chain} and connect again.`);
+    account = acc.data.address;
+    $("#w-addr").textContent = `${account.slice(0, 10)}…${account.slice(-4)} on ${NET.chain}`;
+    $("#w-addr").className = "on";
+    $("#w-connect").textContent = "Connected";
+    $("#w-connect").disabled = true;
+    say("");
+    gate();
+  } catch (e) {
+    say(esc(e.message || e), "bad-t");
+  }
+}
+
+async function send(act) {
+  const [pkg, func, args, coins, gas] = CALLS[act]();
+  busy = true; gate();
+  say(`Waiting for you to approve <span class="mono">${esc(func)}</span> in Adena…`);
+  try {
+    const res = await window.adena.DoContract({
+      messages: [{ type: "/vm.m_call", value: { caller: account, send: coins, pkg_path: NS + "/" + pkg, func, args } }],
+      gasFee: parseInt(NET.fee), gasWanted: gas, memo: "",
+    });
+    if (res.status === "success") {
+      say(`${esc(func)} went into block ${esc(res.data.height)}. Hash <span class="mono">${esc(res.data.hash)}</span>`, "ok-t");
+      refresh();
+    } else {
+      const log = res.data?.deliverTx?.ResponseBase?.Log || res.data?.checkTx?.ResponseBase?.Log || "";
+      say(esc(res.message || "Adena did not send it.") + (log ? `<br><span class="mono">${esc(log.split("\n")[0].slice(0, 240))}</span>` : ""), "bad-t");
+    }
+  } catch (e) {
+    say(esc(e.message || e), "bad-t");
+  }
+  busy = false; gate();
+}
+
+$("#w-connect").addEventListener("click", connect);
+document.querySelectorAll("[data-act]").forEach(b => b.addEventListener("click", () => send(b.dataset.act)));
+
+// Inspect: read Move() from any realm path and show both sides of its moves.
+const REALM = /^gno\.land\/r\/[a-z0-9_\/.]{1,240}$/;
+function card(title, sub, state, [rows, msg]) {
+  return `<article class="realm" style="--c: var(--v1)"><header><h3>${title}</h3><span class="role">${sub}</span></header>` +
+    `<span class="state" style="--s: ${COLORS[state] || "var(--fg-3)"}">${esc(state)}</span>` +
+    `<dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl><p class="msg">${msg || ""}</p></article>`;
+}
+
+async function inspect(raw) {
+  // A gnoweb link works too: https://gno.land/r/x/app/v1$source becomes gno.land/r/x/app/v1.
+  const path = raw.trim().replace(/^https?:\/\/[^/]+\//, "gno.land/").replace(/[$:?#].*$/, "").replace(/\/+$/, "");
+  const out = $("#inspect-out");
+  $("#realm-path").value = path;
+  if (!REALM.test(path)) {
+    out.innerHTML = `<p class="in-head bad-t">That is not a realm path. Realm paths look like gno.land/r/name/app/v1.</p>`;
+    return;
+  }
+  const u = new URL(location.href);
+  u.searchParams.set("realm", path);
+  history.replaceState(null, "", u);
+  out.innerHTML = `<p class="in-head">Reading <b>${esc(path)}</b> on ${esc(NET.label)}…</p>`;
+  try {
+    const [st, m] = await Promise.all([rpc("status", {}), move(path)]);
+    const page = `<a href="${esc(NET.web + path.slice(8))}">page</a> · <a href="${esc(NET.web + path.slice(8))}$source">source</a>`;
+    if (m.error) {
+      out.innerHTML = `<p class="in-head"><b>${esc(path)}</b>: ` + (/package not found/.test(m.error)
+        ? `there is no realm at this path on ${esc(NET.label)}.</p>`
+        : /not declared/.test(m.error) ? `the realm is there, but it has no <code>Move()</code> function. ${page}</p>`
+        : `the chain refused to evaluate <code>Move()</code>. ${page}</p>`);
+      return;
+    }
+    if (!m.in && !m.out) throw new Error("no in or out");
+    const h = +st.sync_info.latest_block_height, sides = [];
+    if (m.in) {
+      // A sink that never opened may have been stopped: its predecessor lists it as burned.
+      let state = m.in.state, [rows, msg] = inRows(m.in, "records");
+      if (state !== "open") {
+        const prev = await move(m.in.predecessor).catch(() => ({}));
+        if (prev.out && prev.out.burned.includes(path)) [state, msg] = ["stopped", "Its predecessor thawed and burned it: this realm can never take over."];
+      }
+      sides.push(card("moving in", "Sink", state, [[["from", esc(rel(m.in.predecessor))], ...rows], msg]));
+    }
+    if (m.out) {
+      const [rows, msg] = outRows(m.out, h);
+      sides.push(card("moving out", "Source", m.out.state, [rows, msg || (m.out.state === "live" ? "Live. No move announced." : "")]));
+    }
+    out.innerHTML = `<p class="in-head"><b>${esc(path)}</b> at block ${h.toLocaleString("en-US")} · ${page}</p><div class="sides">${sides.join("")}</div>`;
+  } catch (e) {
+    out.innerHTML = `<p class="in-head"><b>${esc(path)}</b> has a <code>Move()</code>, but it did not return Molt's JSON.</p>`;
+  }
+}
+$("#inspect-form").addEventListener("submit", e => { e.preventDefault(); inspect($("#realm-path").value); });
+$("#picks").addEventListener("click", e => { const b = e.target.closest("button"); if (b) inspect(NS + "/" + b.dataset.p); });
+const askRealm = new URLSearchParams(location.search).get("realm");
+if (askRealm) inspect(askRealm);
+
 renderTxs();
 refresh();
 setInterval(refresh, 6000);
