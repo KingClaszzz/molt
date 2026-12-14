@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Molt: move a Gno realm's state to its next version</title>
+<meta name="description" content="Molt is a Gno package that moves a realm's records and coins to its next version, and checks on chain that nothing was lost before the new version opens.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #030304; --panel: #08080a; --panel-2: #0e0e11;
+  --fg: #f5f5f7;
+  --fg-2: color-mix(in srgb, var(--fg) 72%, transparent);
+  --fg-3: color-mix(in srgb, var(--fg) 50%, transparent);
+  --fg-4: color-mix(in srgb, var(--fg) 30%, transparent);
+  --line: color-mix(in srgb, var(--fg) 9%, transparent);
+  --line-2: color-mix(in srgb, var(--fg) 20%, transparent);
+  --v0: #4d8dff; --v1: #62d0ff; --v2: #5be49b; --bug: #ff6ad5;
+  --ok: #5be49b; --warn: #ffc857; --bad: #ff5d4f; --bad-text: #ff8a7f;
+  --glass: rgba(6, 6, 8, .78);
+  --ease: cubic-bezier(.4, 0, .2, 1);
+  --sans: "Inter", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --gutter: clamp(20px, 3.5vw, 44px);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 96px; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+::selection { background: color-mix(in srgb, var(--v1) 35%, transparent); }
+:focus-visible { outline: 1px solid var(--v1); outline-offset: 3px; }
+
+#progress { position: fixed; top: 0; left: 0; height: 2px; width: 0; z-index: 30;
+  background: linear-gradient(90deg, var(--v0), var(--v1), var(--bug)); }
+
+nav.top { position: fixed; top: 12px; left: 0; right: 0; z-index: 20; display: flex; justify-content: center; gap: 14px; padding: 0 var(--gutter); pointer-events: none; }
+nav.top > * { pointer-events: auto; }
+.pill-nav { display: flex; align-items: center; gap: 0; padding: 6px 10px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--glass); backdrop-filter: blur(14px); }
+.pill-nav a { font: 500 13px var(--mono); text-decoration: none; color: var(--fg-2); padding: 6px 14px; border-left: 1px solid var(--line-2); }
+.pill-nav a:first-child { border-left: 0; }
+.pill-nav a:hover { color: var(--fg); }
+.mark { display: inline-flex; align-items: center; gap: 8px; color: var(--fg) !important; }
+.mark i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.mark i:first-child { border: 1.5px solid var(--v0); }
+.mark i:last-child { background: var(--v1); margin-left: -6px; }
+.cta { display: inline-flex; align-items: center; gap: 8px; background: var(--fg); color: #000; text-decoration: none; font: 500 14px var(--sans); padding: 9px 16px; border-radius: 999px; }
+.cta:hover { background: #fff; }
+
+main { max-width: 1240px; margin: 0 auto; padding: 0 var(--gutter); }
+section { padding: 120px 0 40px; border-bottom: 1px solid var(--line); }
+section:last-of-type { border-bottom: 0; }
+.label { font: 500 12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--fg-4); margin: 0 0 14px; }
+h1, h2 { font-weight: 300; letter-spacing: -.035em; margin: 0; }
+h1 { font-size: clamp(44px, 7.2vw, 96px); line-height: 1.02; }
+h2 { font-size: clamp(34px, 5vw, 64px); line-height: 1.06; max-width: 20ch; }
+h3 { font-weight: 400; font-size: 22px; letter-spacing: -.01em; margin: 0 0 10px; }
+p.lead { font-size: 19px; color: var(--fg-2); max-width: 58ch; }
+p.note { font-size: 14px; color: var(--fg-3); max-width: 80ch; }
+code, .mono { font-family: var(--mono); font-size: .88em; }
+code { white-space: nowrap; color: var(--fg); background: var(--panel-2); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+
+.hero { min-height: min(92vh, 860px); display: grid; grid-template-columns: 1.25fr .9fr; gap: 56px; align-items: center; padding-top: 150px; }
+.btns { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 34px; }
+.btn { font: 500 14px var(--sans); text-decoration: none; padding: 11px 20px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--fg); transition: border-color .2s var(--ease), background .2s var(--ease); }
+.btn:hover { border-color: var(--fg-3); }
+.btn.fill { background: var(--panel-2); border-color: var(--line-2); }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+.receipt dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 20px; margin: 18px 0 0; font: 400 13px var(--mono); }
+.receipt dt { color: var(--fg-4); text-transform: uppercase; letter-spacing: .1em; font-size: 11px; padding-top: 2px; }
+.receipt dd { margin: 0; color: var(--fg-2); overflow-wrap: anywhere; }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; background: var(--fg-4); }
+.live-tag { font: 500 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--fg-3); display: flex; justify-content: space-between; }
+
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; margin-top: 64px; border-top: 1px solid var(--line); }
+.stat { padding: 28px 24px 8px 0; }
+.stat + .stat { padding-left: 24px; border-left: 1px solid var(--line); }
+.stat b { display: block; font: 300 clamp(48px, 6vw, 84px)/1 var(--sans); letter-spacing: -.04em; }
+.stat span { display: block; margin-top: 12px; font: 500 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--fg-3); }
+.stat p { color: var(--fg-3); font-size: 14px; margin: 10px 0 0; }
+
+.steps { list-style: none; padding: 0; margin: 56px 0 0; border-top: 1px solid var(--line); }
+.steps li { display: grid; grid-template-columns: 56px 220px 1fr; gap: 20px; padding: 26px 0; border-bottom: 1px solid var(--line); align-items: baseline; }
+.steps .m { font: 500 13px var(--mono); color: var(--fg-4); }
+.steps .fn { font: 500 14px var(--mono); }
+.steps .fn small { display: block; font-size: 11px; color: var(--fg-4); letter-spacing: .1em; text-transform: uppercase; margin-top: 6px; }
+.steps p { margin: 0; color: var(--fg-2); max-width: 62ch; }
+.c-v0 { color: var(--v0); } .c-v1 { color: var(--v1); } .c-bug { color: var(--bug); }
+
+.lanes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 56px; }
+.lane { padding: 20px; }
+.lane { border-top: 2px solid var(--c); }
+.lane .head { display: flex; justify-content: space-between; align-items: baseline; }
+.lane .path { font: 500 14px var(--mono); color: var(--c); }
+.lane .role { font: 500 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--fg-4); }
+.state { display: inline-flex; align-items: center; font: 500 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line-2); margin: 18px 0 4px; }
+.track { display: flex; gap: 6px; margin: 16px 0 6px; }
+.track span { flex: 1; font: 500 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--fg-4); border-top: 2px solid var(--line-2); padding-top: 6px; }
+.track span.on { color: var(--fg); border-color: var(--c); }
+.lane dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 16px 0 0; font: 400 13px var(--mono); }
+.lane dt { color: var(--fg-4); }
+.lane dd { margin: 0; text-align: right; color: var(--fg-2); overflow-wrap: anywhere; }
+.lane .msg { color: var(--fg-3); font-size: 14px; margin: 16px 0 0; min-height: 3em; }
+.check { margin-top: 16px; font: 400 13px var(--mono); color: var(--fg-3); display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
+.check .ok { color: var(--ok); } .check .bad { color: var(--bad-text); }
+
+table { width: 100%; border-collapse: collapse; margin-top: 48px; font-size: 15px; }
+th { font: 500 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--fg-4); text-align: left; padding: 0 16px 14px 0; border-bottom: 1px solid var(--line-2); }
+td { padding: 16px 16px 16px 0; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--fg-2); }
+td.mono, td .mono { font-family: var(--mono); font-size: 13px; }
+td.err { color: var(--bad-text); font: 400 13px var(--mono); }
+td.yes { color: var(--fg); }
+.versus td:first-child { color: var(--fg-3); width: 18%; }
+.versus th:last-child, .versus td:last-child { color: var(--fg); }
+.try { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 48px; align-items: start; }
+.try ol { margin: 0; padding-left: 20px; color: var(--fg-2); }
+.try li { padding: 6px 0; }
+.try pre { padding: 18px 20px; font-size: 12.5px; line-height: 1.7; }
+.try .now { font: 500 13px var(--mono); }
+
+.code { display: grid; grid-template-columns: 1.4fr 1fr; gap: 28px; margin-top: 48px; align-items: start; }
+pre { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px 0; overflow-x: auto; font: 400 13.5px/1.75 var(--mono); }
+pre .ln { display: block; padding: 0 20px 0 0; }
+pre .ln::before { content: attr(data-n); display: inline-block; width: 44px; padding-right: 14px; text-align: right; color: var(--fg-4); }
+pre .ln.hl { background: color-mix(in srgb, var(--v1) 7%, transparent); }
+pre .k { color: var(--v0); } pre .s { color: var(--ok); } pre .c { color: var(--fg-4); } pre .f { color: var(--v1); }
+.notes { border-left: 1px solid var(--line-2); padding-left: 20px; }
+.notes div { padding: 0 0 22px; }
+.notes b { display: block; font: 500 11px var(--mono); letter-spacing: .12em; color: var(--fg-4); margin-bottom: 6px; }
+.notes p { margin: 0; color: var(--fg-2); }
+
+.pairs { display: flex; gap: 10px; flex-wrap: wrap; margin: 28px 0 18px; }
+.pairs button { font: 500 13px var(--mono); color: var(--fg-2); background: none; border: 1px solid var(--line-2); border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+.pairs button[aria-pressed="true"] { color: var(--fg); background: var(--panel-2); border-color: var(--fg-3); }
+pre.diff { max-height: 560px; overflow: auto; font-size: 12.5px; }
+pre.diff .add { background: color-mix(in srgb, var(--ok) 10%, transparent); color: var(--fg); }
+pre.diff .del { background: color-mix(in srgb, var(--bad) 10%, transparent); color: var(--fg-3); }
+pre.diff .gap { color: var(--fg-4); }
+.hash { font: 400 12.5px var(--mono); color: var(--fg-3); cursor: pointer; background: none; border: 0; padding: 0; }
+.hash:hover { color: var(--fg); }
+.ok-t { color: var(--ok); } .fail-t { color: var(--bad-text); }
+
+footer { max-width: 1240px; margin: 0 auto; padding: 48px var(--gutter) 64px; display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; font: 400 13px var(--mono); color: var(--fg-4); }
+footer a { color: var(--fg-3); text-decoration: none; }
+footer a:hover { color: var(--fg); }
+
+@media (max-width: 1180px) { .lanes { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 980px) {
+  .hero, .code, .try { grid-template-columns: 1fr; }
+  .lanes, .stats { grid-template-columns: 1fr; }
+  .stat + .stat { padding-left: 0; border-left: 0; border-top: 1px solid var(--line); }
+  .steps li { grid-template-columns: 40px 1fr; }
+  .steps li p { grid-column: 2; }
+  .pill-nav a:not(.mark) { display: none; }
+  .versus, .refusals { display: block; overflow-x: auto; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div id="progress"></div>
+
+<nav class="top" aria-label="Main">
+  <div class="pill-nav">
+    <a class="mark" href="#top"><i></i><i></i>&nbsp;molt</a>
+    <a href="#problem">Problem</a>
+    <a href="#how">How it works</a>
+    <a href="#live">Live</a>
+    <a href="#try">Try it</a>
+    <a href="#refusals">Refusals</a>
+    <a href="#code">Code</a>
+    <a href="#proof">Proof</a>
+    <a id="net-switch" href="?net=onyx">Onyx</a>
+  </div>
+  <a class="cta" href="https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v2">Run the v1 → v2 move <span aria-hidden="true">→</span></a>
+</nav>
+
+<main id="top">
+  <section class="hero">
+    <div>
+      <p class="label">[ State migration for Gno realms ]</p>
+      <h1 data-scramble>Move a realm's records and coins to its next version.</h1>
+      <p class="lead">A new version of a Gno realm is a new path with empty state. Molt moves the old version's records and coins into the new one. The new version can't open until the old version's record count, digest and coins match what the new one reports it stored and received.</p>
+      <div class="btns">
+        <a class="btn fill" href="#try">Run a move yourself</a>
+        <a class="btn" href="#live">See the realms on Onyx</a>
+        <a class="btn" href="https://onyx.testnets.gno.land/p/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/molt/v0$source">Read the package</a>
+      </div>
+    </div>
+    <div class="card receipt" aria-live="polite">
+      <div class="live-tag"><span>Receipt · jar/v0 → jar/v1</span><span id="h-height">block …</span></div>
+      <dl>
+        <dt>v0</dt><dd id="r-v0">reading Onyx…</dd>
+        <dt>v1</dt><dd id="r-v1">reading Onyx…</dd>
+        <dt>jars</dt><dd id="r-count">–</dd>
+        <dt>coins</dt><dd id="r-coins">–</dd>
+        <dt>digest</dt><dd id="r-digest">–</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section id="problem">
+    <p class="label">// 01 · The problem</p>
+    <h2 data-scramble>Realms get new versions. Their state stays behind.</h2>
+    <p class="lead">Today a deployer who wants to keep user data reads the old realm and writes each record into the new one with their own key. Users trust that the copy is complete and that every coin arrived.</p>
+    <div class="stats">
+      <div class="stat"><b>64</b><span>Mainnet realm names with 2+ versions</span><p>15.4% of 416 realm names, from 6 deployers; 51 from one (g1manfred…).</p></div>
+      <div class="stat"><b>46</b><span>Of those, published a week apart</span><p data-keep>Upgrades, not quick redeploys. On Onyx, 39 of 358 such names span a week.</p></div>
+      <div class="stat"><b>0 / 20</b><span>Sampled new versions that copy the old one</span><p>4 use an unversioned base realm that holds the state, 1 only reads v0.</p></div>
+    </div>
+    <p class="note" style="margin-top:28px">Counted from chain data on 2026-12-11. The script output is in <code>docs/data/redeploys.json</code>. Issue <a href="https://github.com/gnolang/gno/issues/1835">gnolang/gno#1835</a> asks for state migration.</p>
+
+    <table class="versus">
+      <thead><tr><th></th><th>Copy with a script</th><th>Proxy, as in r/gov/dao</th><th>VM migration, <a href="https://github.com/gnolang/gno/pull/6253">#6253</a></th><th>Molt</th></tr></thead>
+      <tbody>
+        <tr><td>Runs on today's chain</td><td>yes</td><td>yes</td><td>no: consensus change, draft</td><td>yes</td></tr>
+        <tr><td>Who decides the new code</td><td>the deployer</td><td>whoever controls the proxy, at once</td><td>one upgrade authority</td><td>the old version names one successor, on chain, with a notice period</td></tr>
+        <tr><td>New data model</td><td>yes</td><td>no: storage types stay</td><td>n/a</td><td>yes</td></tr>
+        <tr><td>Checked that nothing was lost</td><td>no</td><td>no copy is made</td><td>no copy is made</td><td>count, digest and coins, before the new version opens</td></tr>
+        <tr><td>If it fails halfway</td><td>two half-filled realms</td><td>n/a</td><td>n/a</td><td>nothing changes; after a deadline anyone can reopen the old version</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="how">
+    <p class="label">// 02 · How it works</p>
+    <h2 data-scramble>Six calls. Each one can be refused.</h2>
+    <ol class="steps">
+      <li><span class="m">[1]</span><span class="fn c-v0">Announce()<small>v0 admin</small></span><p>v0 names its successor and says in one line what changes. Users can still deposit and withdraw.</p></li>
+      <li><span class="m">[2]</span><span class="fn c-v1">Ready()<small>anyone, on v1</small></span><p>v1 checks in with v0 from its own code, so its code must already be on chain. The notice period starts here, not at the announcement.</p></li>
+      <li><span class="m">[3]</span><span class="fn">notice period<small>30 blocks in the demo</small></span><p>Anyone can read the new code and leave. Every attempt to copy is refused until the period ends.</p></li>
+      <li><span class="m">[4]</span><span class="fn c-v1">Pull(max)<small>anyone, on v1</small></span><p>v1 takes the next records from v0, stores them, and reads each one back in v0's format. The first pull freezes v0, so nothing changes during the copy.</p></li>
+      <li><span class="m">[5]</span><span class="fn c-v1">Finish()<small>anyone, on v1</small></span><p>v0 seals its count and digest and sends its coins. v1 checks them against what it holds. One mismatch and the whole transaction is reverted: v0 keeps everything.</p></li>
+      <li><span class="m">[6]</span><span class="fn c-v0">Thaw()<small>anyone, after the deadline</small></span><p>If the move does not finish in time, anyone can reopen v0. That successor is burned and can never be announced again.</p></li>
+    </ol>
+    <p class="note" style="margin-top:28px">The check catches a successor that loses data by mistake. A successor written to lie can skip it; the defense there is that its code is on chain before the notice starts, and users can leave first.</p>
+  </section>
+
+  <section id="live">
+    <p class="label">// 03 · Live on Onyx</p>
+    <h2 data-scramble>Four realms, read from the chain.</h2>
+    <p class="lead">This section calls <code>Move()</code> on each realm through the Onyx RPC every few seconds.</p>
+    <div class="lanes">
+      <div class="card lane" id="lane-v0" style="--c: var(--v0)">
+        <div class="head"><span class="path">jar/v0</span><span class="role">first</span></div>
+        <div class="state">…</div>
+        <div class="track"><span>live</span><span>announced</span><span>frozen</span><span>moved</span></div>
+        <dl></dl><p class="msg"></p>
+      </div>
+      <div class="card lane" id="lane-bug" style="--c: var(--bug)">
+        <div class="head"><span class="path">jarbug/v1</span><span class="role">broken</span></div>
+        <div class="state">…</div>
+        <div class="track"><span>pending</span><span>importing</span><span>stopped</span></div>
+        <dl></dl><p class="msg"></p>
+      </div>
+      <div class="card lane" id="lane-v1" style="--c: var(--v1)">
+        <div class="head"><span class="path">jar/v1</span><span class="role">second</span></div>
+        <div class="state">…</div>
+        <div class="track"><span>moving in</span><span>open</span><span>moving out</span><span>moved</span></div>
+        <dl></dl><p class="msg"></p>
+      </div>
+      <div class="card lane" id="lane-v2" style="--c: var(--v2)">
+        <div class="head"><span class="path">jar/v2</span><span class="role">third</span></div>
+        <div class="state">…</div>
+        <div class="track"><span>pending</span><span>importing</span><span>open</span></div>
+        <dl></dl><p class="msg"></p>
+      </div>
+    </div>
+    <div class="check" id="check"></div>
+    <p class="note" style="margin-top:24px">The demo is staged: the first jars belong to three test keys we control (demo-alice, demo-bob, demo-carol), and the admin is our deploy key.</p>
+  </section>
+
+  <section id="try">
+    <p class="label">// 04 · Try it</p>
+    <h2 data-scramble>The v1 → v2 move is waiting for you.</h2>
+    <p class="lead">v1 has announced v2 and v2 has checked in. Nobody on our side will run the move. Anyone with an Onyx key and a few GNOT for gas can.</p>
+    <div class="try">
+      <div>
+        <p class="now" id="try-now">reading Onyx…</p>
+        <ol>
+          <li>Optional: open a jar in v1 first, so your own jar moves too (command on the right).</li>
+          <li>On <a href="https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v2">jar/v2</a>, call <code>Pull</code> to copy the jars.</li>
+          <li>Then call <code>Finish</code>. It checks the copy against v1 and opens v2.</li>
+          <li>Come back here: v1 shows moved, v2 shows open, and both show the same digest.</li>
+        </ol>
+        <p class="note">If you call <code>Pull</code> and stop, v1 stays frozen and anyone can carry on. If nobody finishes within 2,400 blocks (about 2.4 hours), anyone can thaw v1, and v2 is burned for good.</p>
+      </div>
+<pre>gnokey maketx call \
+  -pkgpath gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v1 \
+  -func Deposit -args "moving to v2" -send 1000000ugnot \
+  -gas-fee 1000000ugnot -gas-wanted 20000000 -broadcast \
+  -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 \
+  YOURKEY
+
+gnokey maketx call \
+  -pkgpath gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v2 \
+  -func Pull -args 40 \
+  -gas-fee 1000000ugnot -gas-wanted 100000000 -broadcast \
+  -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 \
+  YOURKEY
+
+gnokey maketx call \
+  -pkgpath gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v2 \
+  -func Finish \
+  -gas-fee 1000000ugnot -gas-wanted 50000000 -broadcast \
+  -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 \
+  YOURKEY</pre>
+    </div>
+  </section>
+
+  <section id="refusals">
+    <p class="label">// 05 · What it refuses</p>
+    <h2 data-scramble>We sent the bad calls to the chain on purpose.</h2>
+    <p class="lead">These calls were broadcast to Onyx without simulation, so each one landed in a block and failed there. The rows come from the transaction log.</p>
+    <table class="refusals">
+      <thead><tr><th>Call</th><th>From</th><th>Block</th><th>Chain answer</th></tr></thead>
+      <tbody id="refused"></tbody>
+    </table>
+  </section>
+
+  <section id="code">
+    <p class="label">// 06 · The code</p>
+    <h2 data-scramble>The whole move, as v1 writes it.</h2>
+    <div class="code">
+<pre aria-label="jar/v1 Pull, Ready and Finish"><span class="ln" data-n="53"><span class="k">func</span> <span class="f">Pull</span>(cur realm, max int) int {</span><span class="ln hl" data-n="54">    <span class="k">return</span> snk.Ingest(0, cur, jarv0.Export(cross(cur), max))</span><span class="ln" data-n="55">}</span><span class="ln" data-n="56"> </span><span class="ln" data-n="57"><span class="c">// Ready checks this version in with v0 once v0 has announced it, which</span></span><span class="ln" data-n="58"><span class="c">// starts the notice period. Anyone can call it.</span></span><span class="ln" data-n="59"><span class="k">func</span> <span class="f">Ready</span>(cur realm) {</span><span class="ln hl" data-n="60">    jarv0.CheckIn(cross(cur))</span><span class="ln" data-n="61">}</span><span class="ln" data-n="62"> </span><span class="ln" data-n="63"><span class="c">// Finish seals v0, receives its coins, and opens this version if the count,</span></span><span class="ln" data-n="64"><span class="c">// the digest and the coins match v0's. Anyone can call it.</span></span><span class="ln" data-n="65"><span class="k">func</span> <span class="f">Finish</span>(cur realm) {</span><span class="ln hl" data-n="66">    snk.Finish(0, cur, <span class="k">func</span>() (int, string, int64) { <span class="k">return</span> jarv0.Seal(cross(cur)) })</span><span class="ln" data-n="67">}</span></pre>
+      <div class="notes">
+        <div><b>LINE 54</b><p>v0's <code>Export</code> only answers the announced successor, after the notice. <code>Ingest</code> stores each record, reads it back through v1's own <code>Get</code> in v0's format, and hashes it the way v0 did.</p></div>
+        <div><b>LINE 60</b><p>The check-in can only come from deployed code. A realm that isn't private can't change after that, so the code users review is the code that runs.</p></div>
+        <div><b>LINE 66</b><p><code>Finish</code> reads v1's balance, runs <code>Seal</code>, and compares the count, the records v1 holds, the digest, the coins that arrived and what v1 owes its users. Any mismatch panics and reverts the seal.</p></div>
+        <div><b>THE LIMIT</b><p>The check is only as honest as v1's <code>Get</code>. A successor can lie in it, which is why its code has to be on chain before the notice starts.</p></div>
+      </div>
+    </div>
+
+    <p class="lead" style="margin-top:72px">During the notice period, users can read the next version before anything moves. This is that review as a diff, with both files read from Onyx.</p>
+    <div class="pairs" id="pairs">
+      <button data-a="jar/v1/jar.gno" data-b="jar/v2/jar.gno" aria-pressed="true">jar/v1 → jar/v2</button>
+      <button data-a="jar/v0/jar.gno" data-b="jar/v1/jar.gno" aria-pressed="false">jar/v0 → jar/v1</button>
+      <button data-a="jar/v0/jar.gno" data-b="jarbug/v1/jarbug.gno" aria-pressed="false">jar/v0 → jarbug/v1</button>
+    </div>
+    <p class="note" id="diff-note">reading Onyx…</p>
+    <pre class="diff" id="diff" aria-label="Line diff between two versions"></pre>
+  </section>
+
+  <section id="proof">
+    <p class="label">// 07 · Proof</p>
+    <h2 data-scramble>Every transaction, with its hash.</h2>
+    <p class="lead">Packages are under <code>g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q</code> on <code>onyx-1</code>. Click a hash to copy it. The full log is <code>docs/evidence/onyx-1.md</code>.</p>
+    <table>
+      <thead><tr><th>Step</th><th>Call</th><th>Result</th><th>Gas</th><th>Block</th><th>Tx hash</th></tr></thead>
+      <tbody id="txs"></tbody>
+    </table>
+    <p class="note" style="margin-top:28px">Tests: 24 unit tests for the package and 7 filetests that run the full move, the refusals, every page state, the broken successor, the thaw, a stopped successor with escaped notes, and v0 → v1 → v2. <code>scripts/check.sh</code> runs them with lint and format checks.</p>
+  </section>
+</main>
+
+<footer>
+  <span>Molt · built for Gnome Tavern on gno.land</span>
+  <span><a href="https://onyx.testnets.gno.land/p/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/molt/v0">p/molt/v0</a> · <a href="https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v0">jar/v0</a> · <a href="https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jarbug/v1">jarbug/v1</a> · <a href="https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v1">jar/v1</a> · <a href="https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v2">jar/v2</a></span>
+</footer>
+
+<script>
+// The page is written for Onyx; ?net=mainnet (the default) rewrites its
+// links, commands and labels for gno.land mainnet.
+const NETS = {
+  mainnet: { rpc: "https://rpc.gno.land:443", web: "https://gno.land", chain: "gnoland-1", label: "mainnet", fee: "200000ugnot" },
+  onyx: { rpc: "https://rpc.onyx.testnets.gno.land:443", web: "https://onyx.testnets.gno.land", chain: "onyx-1", label: "Onyx", fee: "1000000ugnot" },
+};
+const NET_ID = NETS[new URLSearchParams(location.search).get("net")] ? new URLSearchParams(location.search).get("net") : "mainnet";
+const NET = NETS[NET_ID];
+const RPC = NET.rpc;
+const NS = "gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q";
+
+if (NET_ID !== "onyx") {
+  const swap = t => t.replaceAll("https://rpc.onyx.testnets.gno.land:443", NET.rpc).replaceAll("https://onyx.testnets.gno.land", NET.web)
+    .replaceAll("onyx-1", NET.chain).replaceAll("-gas-fee 1000000ugnot", "-gas-fee " + NET.fee).replaceAll("Onyx", NET.label);
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT,
+    { acceptNode: n => n.parentElement.closest("[data-keep], script") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  for (let n; (n = walk.nextNode());) n.nodeValue = swap(n.nodeValue);
+  document.querySelectorAll("a[href]").forEach(a => a.setAttribute("href", swap(a.getAttribute("href"))));
+}
+const sw = document.getElementById("net-switch");
+sw.textContent = NET_ID === "onyx" ? "Mainnet" : "Onyx";
+sw.href = "?net=" + (NET_ID === "onyx" ? "mainnet" : "onyx");
+
+// [step, call, from, ok, gas, height, hash, chain answer], per network;
+// copied from docs/evidence/<chain-id>.md
+const TXS = {
+  mainnet: [
+  ],
+  onyx: [
+  ],
+}[NET_ID];
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const gnot = u => (u / 1e6).toLocaleString("en-US", { maximumFractionDigits: 6 }) + " GNOT";
+const short = d => d ? d.slice(0, 10) + "…" + d.slice(-6) : "–";
+const rel = p => p.replace(NS + "/", "");
+const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+
+async function rpc(method, params) {
+  const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  return (await r.json()).result;
+}
+
+// qeval returns the Gno value as text: ("<go-quoted string>" string)
+async function move(pkg) {
+  const res = await rpc("abci_query", { path: "vm/qeval", data: btoa(pkg + ".Move()") });
+  const base = res.response.ResponseBase;
+  if (base.Error) return { error: true };
+  const text = new TextDecoder().decode(Uint8Array.from(atob(base.Data), c => c.charCodeAt(0)));
+  const m = text.match(/^\("([\s\S]*)" string\)\s*$/);
+  return JSON.parse(JSON.parse('"' + m[1] + '"'));
+}
+
+const COLORS = { live: "var(--ok)", open: "var(--ok)", announced: "var(--warn)", importing: "var(--warn)",
+  "moving in": "var(--warn)", "moving out": "var(--warn)", frozen: "var(--v1)", moved: "var(--fg-3)",
+  pending: "var(--fg-3)", stopped: "var(--bad)" };
+
+function paint(id, state, steps, rows, msg) {
+  const lane = $("#" + id);
+  $(".state", lane).innerHTML = `<span class="dot" style="background:${COLORS[state] || "var(--fg-4)"}"></span>${esc(state)}`;
+  const idx = steps.indexOf(state);
+  lane.querySelectorAll(".track span").forEach((s, i) => s.classList.toggle("on", i <= idx));
+  $("dl", lane).innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("");
+  $(".msg", lane).innerHTML = msg;
+}
+
+const waiting = id => paint(id, "not enabled", [], [], `Deployed, waiting for ${NET.label} to enable the package. New packages go through an automatic review.`);
+
+// Source side: the move out of a realm.
+function outRows(o, h) {
+  const rows = [];
+  if (o.successor) rows.push(["to", esc(rel(o.successor))]);
+  if (o.state === "frozen" || o.state === "moved") rows.push(["copied", `${o.cursor} / ${o.total}`]);
+  if (o.state === "moved") rows.push(["coins", gnot(o.coins)], ["digest", short(o.digest)]);
+  let msg = "";
+  if (o.state === "announced") msg = !o.checkedInAt ? `Announced: “${esc(o.note)}”. Waiting for the successor to check in.`
+    : h < o.exportFrom ? `Announced: “${esc(o.note)}”. Copying can start in ${plural(o.exportFrom - h, "block")}.`
+    : `Announced: “${esc(o.note)}”. The notice period is over.`;
+  if (o.state === "frozen") msg = h < o.thawFrom
+    ? `Frozen while the copy runs. If it does not finish, anyone can thaw it in ${plural(o.thawFrom - h, "block")}.`
+    : "Frozen, and the deadline has passed: anyone can thaw it now.";
+  if (o.state === "moved") msg = `Moved at block ${o.movedAt}. Every write now fails.`;
+  if (o.burned.length) msg += ` Stopped moves: ${o.burned.map(p => esc(rel(p))).join(", ")}.`;
+  return [rows, msg];
+}
+
+// Sink side: the move into a realm.
+function inRows(i) {
+  const rows = [["jars", String(i.count)]];
+  if (i.state === "open") rows.push(["coins", gnot(i.coins)], ["digest", short(i.digest)]);
+  const msg = { pending: "Waiting for its predecessor's move.", importing: "Copying. Not open until Finish passes the checks.",
+    open: `Opened at block ${i.openedAt}.` }[i.state];
+  return [rows, msg];
+}
+
+let lastHeight = 0;
+async function refresh() {
+  try {
+    const [st, v0, v1, v2, bug] = await Promise.all([rpc("status", {}),
+      move(NS + "/jar/v0"), move(NS + "/jar/v1"), move(NS + "/jar/v2"), move(NS + "/jarbug/v1")]);
+    const h = lastHeight = +st.sync_info.latest_block_height;
+    $("#h-height").textContent = "block " + h.toLocaleString("en-US");
+
+    if (v0.error) waiting("lane-v0"); else paint("lane-v0", v0.out.state, ["live", "announced", "frozen", "moved"], ...outRows(v0.out, h));
+
+    if (bug.error) waiting("lane-bug"); else {
+      const stopped = !v0.error && v0.out.burned.some(p => p.endsWith("/jarbug/v1"));
+      const [rows, msg] = inRows(bug.in);
+      paint("lane-bug", stopped ? "stopped" : bug.in.state, ["pending", "importing", "stopped"], rows,
+        stopped ? "Its copy did not match v0, v0 was thawed, and it can never take over v0. It holds no coins." : msg);
+    }
+
+    if (v1.error) waiting("lane-v1"); else {
+      const stage = v1.in.state !== "open" ? "moving in" : v1.out.state === "live" ? "open" : v1.out.state === "moved" ? "moved" : "moving out";
+      const [inR] = inRows(v1.in), [outR, outMsg] = outRows(v1.out, h);
+      paint("lane-v1", stage, ["moving in", "open", "moving out", "moved"], v1.in.state === "open" && v1.out.state !== "live" ? outR : inR,
+        v1.in.state !== "open" ? inRows(v1.in)[1] : outMsg || `Took over v0 at block ${v1.in.openedAt}.`);
+    }
+
+    if (v2.error) waiting("lane-v2"); else paint("lane-v2", v2.in.state, ["pending", "importing", "open"], ...inRows(v2.in));
+
+    const out = v0.error ? null : v0.out, inn = v1.error ? null : v1.in;
+    const done = out && inn && inn.state === "open";
+    $("#r-v0").textContent = out ? out.state : "not enabled yet";
+    $("#r-v1").textContent = inn ? (inn.state === "open" ? "open" : inn.state) : "not enabled yet";
+    $("#r-count").textContent = done ? `${out.total} sealed · ${inn.count} stored` : "–";
+    $("#r-coins").textContent = done ? gnot(inn.coins) : "–";
+    const match = done && out.digest === inn.digest;
+    $("#r-digest").innerHTML = match ? `<span class="ok-t">${short(out.digest)} · match</span>` : "–";
+    $("#check").innerHTML = done
+      ? `<span>v0 sealed ${short(out.digest)}</span><span>v1 stored ${short(inn.digest)}</span>` +
+        (match ? `<span class="ok">✓ same digest</span>` : `<span class="bad">✗ different</span>`)
+      : "";
+
+    // The v1 → v2 move, for the Try it section.
+    let now = `Waiting for ${NET.label} to enable the packages.`;
+    if (!v1.error && !v2.error) {
+      const o = v1.out;
+      if (v2.in.state === "open") now = `Done: v2 opened at block ${v2.in.openedAt} with ${plural(v2.in.count, "jar")} and ${gnot(v2.in.coins)}.`;
+      else if (o.state === "frozen") now = `Someone is copying now: ${o.cursor} of ${plural(o.total, "jar")}. Call Finish on v2 when all are copied.`;
+      else if (o.state === "announced" && o.checkedInAt && h >= o.exportFrom) now = "Open now: nobody has started the move yet.";
+      else if (o.state === "announced" && o.checkedInAt) now = `The notice period ends in ${plural(o.exportFrom - h, "block")}.`;
+      else if (o.state === "live" && o.burned.some(p => p.endsWith("/jar/v2"))) now = "Someone pulled and did not finish, so v1 was thawed and v2 is burned.";
+      else now = "Not announced yet.";
+    }
+    $("#try-now").textContent = now;
+  } catch (e) {
+    $("#h-height").textContent = "RPC unreachable, retrying";
+  }
+}
+
+async function file(path) {
+  const res = await rpc("abci_query", { path: "vm/qfile", data: btoa(path) });
+  const base = res.response.ResponseBase;
+  return base.Error ? null : new TextDecoder().decode(Uint8Array.from(atob(base.Data), c => c.charCodeAt(0)));
+}
+
+// Line diff by longest common subsequence; the files are a few hundred lines.
+function lineDiff(a, b) {
+  const n = a.length, m = b.length, w = m + 1, L = new Uint16Array((n + 1) * w);
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    L[i * w + j] = a[i] === b[j] ? L[(i + 1) * w + j + 1] + 1 : Math.max(L[(i + 1) * w + j], L[i * w + j + 1]);
+  const ops = [];
+  let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && a[i] === b[j]) ops.push([" ", a[i++], j++ + 1]);
+    else if (i < n && (j === m || L[(i + 1) * w + j] >= L[i * w + j + 1])) ops.push(["-", a[i++], i]);
+    else ops.push(["+", b[j++], j]);
+  }
+  return ops;
+}
+
+async function showDiff(btn) {
+  document.querySelectorAll("#pairs button").forEach(x => x.setAttribute("aria-pressed", x === btn));
+  const { a, b } = btn.dataset;
+  const [fa, fb] = await Promise.all([file(NS + "/" + a), file(NS + "/" + b)]).catch(() => [null, null]);
+  if (fa === null || fb === null) {
+    $("#diff-note").textContent = `Not readable on ${NET.label} yet. The same files are in the repo under r/.`;
+    $("#diff").innerHTML = "";
+    return;
+  }
+  const ops = lineDiff(fa.split("\n"), fb.split("\n"));
+  const near = ops.map((_, k) => ops.slice(Math.max(0, k - 3), k + 4).some(o => o[0] !== " "));
+  let html = "", skipped = 0;
+  ops.forEach((o, k) => {
+    if (!near[k]) { skipped++; return; }
+    if (skipped) { html += `<span class="ln gap" data-n="">⋯ ${plural(skipped, "unchanged line")}</span>`; skipped = 0; }
+    html += `<span class="ln${o[0] === "+" ? " add" : o[0] === "-" ? " del" : ""}" data-n="${o[2]}">${o[0]} ${esc(o[1]) || " "}</span>`;
+  });
+  if (skipped) html += `<span class="ln gap" data-n="">⋯ ${plural(skipped, "unchanged line")}</span>`;
+  const adds = ops.filter(o => o[0] === "+").length, dels = ops.filter(o => o[0] === "-").length;
+  $("#diff-note").innerHTML = `${esc(a)} → ${esc(b)}: ${adds} lines added, ${dels} removed. Line numbers are the new file's, or the old file's on removed lines. ` +
+    `<a href="${NET.web}${NS.slice(8)}/${esc(b.split("/").slice(0, -1).join("/"))}$source">Full source on gnoweb</a>.`;
+  $("#diff").innerHTML = html;
+}
+$("#pairs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showDiff(b); });
+showDiff($("#pairs button"));
+
+function renderTxs() {
+  $("#txs").innerHTML = TXS.length ? TXS.map(([step, call, from, ok, gas, height, hash]) => `<tr>
+    <td>${esc(step)}</td><td class="mono">${esc(call)}</td>
+    <td class="${ok ? "ok-t" : "fail-t"}">${ok ? "ok" : "refused"}</td>
+    <td class="mono">${gas.toLocaleString("en-US")}</td><td class="mono">${height}</td>
+    <td><button class="hash" title="Copy" data-h="${esc(hash)}">${esc(hash.slice(0, 12))}…</button></td></tr>`).join("")
+    : `<tr><td colspan="6">No transactions logged yet.</td></tr>`;
+  const refused = TXS.filter(t => !t[3]);
+  $("#refused").innerHTML = refused.length ? refused.map(([, call, from, , , height, , answer]) => `<tr>
+    <td class="mono">${esc(call)}</td><td>${esc(from)}</td><td class="mono">${height}</td><td class="err">${esc(answer)}</td></tr>`).join("")
+    : `<tr><td colspan="4">The demo has not run on ${NET.label} yet.</td></tr>`;
+}
+$("#txs").addEventListener("click", e => {
+  const b = e.target.closest(".hash"); if (!b) return;
+  navigator.clipboard.writeText(b.dataset.h).then(() => { b.textContent = "copied"; setTimeout(renderTxs, 900); });
+});
+
+// Headings decode from random glyphs once, the first time they scroll into view.
+function scramble(el) {
+  el.setAttribute("aria-label", el.textContent);
+  const final = el.textContent, glyphs = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0123456789#/[]<>";
+  let frame = 0; const total = 32;
+  const tick = () => {
+    const done = Math.floor(final.length * frame / total);
+    el.textContent = final.slice(0, done) + final.slice(done).replace(/\S/g, () => glyphs[Math.random() * glyphs.length | 0]);
+    if (frame++ < total) requestAnimationFrame(tick); else el.textContent = final;
+  };
+  tick();
+}
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); scramble(e.target); } }));
+  document.querySelectorAll("[data-scramble]").forEach(el => io.observe(el));
+}
+
+addEventListener("scroll", () => {
+  const d = document.documentElement;
+  $("#progress").style.width = (100 * d.scrollTop / (d.scrollHeight - d.clientHeight)) + "%";
+}, { passive: true });
+
+renderTxs();
+refresh();
+setInterval(refresh, 6000);
+</script>
+</body>
+</html>
