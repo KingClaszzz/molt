@@ -12,7 +12,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root {
-  --bg: #030304; --surface: #0a0a0d; --surface-2: #121217;
+  --bg: #04050a; --surface: rgb(12 14 21 / .74); --surface-2: rgb(24 27 38 / .92);
   --fg: #f2f2f5;
   --fg-2: color-mix(in srgb, var(--fg) 74%, transparent);
   --fg-3: color-mix(in srgb, var(--fg) 56%, transparent);
@@ -30,7 +30,7 @@
 * { box-sizing: border-box; }
 html, body { overflow-x: clip; }
 html { scroll-behavior: smooth; scroll-padding-top: 88px; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 400 1rem/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+body { position: relative; margin: 0; background: linear-gradient(180deg, #081022 0, #060914 700px, var(--bg) 1600px) var(--bg); color: var(--fg); font: 400 1rem/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
 a { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
 a:hover { text-decoration-color: currentColor; }
 ::selection { background: color-mix(in srgb, var(--v1) 35%, transparent); }
@@ -40,7 +40,7 @@ code { color: var(--fg); background: var(--surface-2); border: 1px solid var(--l
 .wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 var(--gutter); }
 
 /* top bar */
-.bar { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 94%, transparent); border-bottom: 1px solid var(--line); }
+.bar { position: sticky; top: 0; z-index: 10; background: rgb(5 7 13 / .78); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
 .bar .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 1.0625rem; letter-spacing: -.01em; text-decoration: none; }
 .brand svg { width: 22px; height: 22px; flex: none; }
@@ -189,11 +189,65 @@ footer a:hover { color: var(--fg); }
 
 /* motion */
 a { transition: text-decoration-color .2s ease, color .15s ease; }
-.hero h1, .hero .sub, .hero .actions, .receipt { animation: rise .8s var(--ease-out) both; }
-.hero h1 { --y: 18px; }
-.hero .sub { animation-delay: 70ms; }
-.hero .actions { animation-delay: 120ms; }
-.receipt { animation-delay: 170ms; --y: 10px; }
+.hero .sub, .hero .actions, .receipt { animation: rise .8s var(--ease-out) both; }
+.hero .sub { animation-delay: 260ms; }
+.hero .actions { animation-delay: 330ms; }
+.receipt { animation-delay: 380ms; --y: 14px; }
+
+/* background: soft light in the version colours, spread down the page.
+   Each patch drifts and changes shape slowly, and lags the scroll a little. */
+.bg { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; }
+.bg i { position: absolute; width: var(--s, 760px); aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(var(--rgb) / var(--a, .2)), rgb(var(--rgb) / 0));
+  animation: drift var(--t, 26s) ease-in-out infinite alternate; will-change: transform, translate; }
+.bg i:nth-child(1) { --rgb: 77 141 255; --a: .28; --s: 980px; top: -380px; left: -260px; }
+.bg i:nth-child(2) { --rgb: 98 208 255; --a: .17; top: -120px; right: -280px; --t: 31s; animation-delay: -9s; }
+.bg i:nth-child(3) { --rgb: 77 141 255; --a: .17; top: 24%; right: -320px; --t: 34s; }
+.bg i:nth-child(4) { --rgb: 91 228 155; --a: .13; top: 43%; left: -340px; --t: 29s; animation-delay: -14s; }
+.bg i:nth-child(5) { --rgb: 98 208 255; --a: .16; top: 64%; right: -300px; --t: 33s; animation-delay: -6s; }
+.bg i:nth-child(6) { --rgb: 255 106 213; --a: .08; top: 84%; left: 8%; --t: 37s; }
+@keyframes drift {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1, 1); }
+  50% { transform: translate(5vw, 4vh) rotate(25deg) scale(1.18, .86); }
+  100% { transform: translate(-3vw, 8vh) rotate(-15deg) scale(.9, 1.12); }
+}
+
+/* the mark: v1's disc comes out of v0's ring, and slips back in on hover */
+.brand .disc { transform: translateX(-20px); animation: shed .9s var(--ease-out) .25s forwards; transition: transform .45s var(--ease-out); }
+.brand .ring { transform-origin: 38px 48px; transform-box: view-box; transition: transform .45s var(--ease-out); }
+@keyframes shed { to { transform: translateX(0); } }
+.brand:hover .disc { transform: translateX(-9px); animation: none; }
+.brand:hover .ring { transform: scale(1.08); }
+
+/* hero headline: words rise in one after another, the last word cycles through what Molt keeps */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.kinetic .w { display: inline-block; animation: word .9s var(--ease-out) both; }
+.kinetic .w:nth-child(2) { animation-delay: 60ms; } .kinetic .w:nth-child(3) { animation-delay: 110ms; }
+.kinetic .w:nth-child(4) { animation-delay: 150ms; } .kinetic .w:nth-child(5) { animation-delay: 185ms; }
+.kinetic .w:nth-child(6) { animation-delay: 215ms; }
+@keyframes word { from { opacity: 0; transform: translateY(.5em) rotate(3deg); filter: blur(8px); } }
+.cycle { display: inline-grid; vertical-align: top; color: var(--v1); }
+.cycle > span { grid-area: 1 / 1; }
+.cycle .in { animation: word-in .6s var(--ease-out) both; }
+.cycle .out { animation: word-out .35s var(--ease-out) both; }
+@keyframes word-in { from { opacity: 0; transform: translateY(.55em); filter: blur(6px); } }
+@keyframes word-out { to { opacity: 0; transform: translateY(-.45em); filter: blur(6px); } }
+
+/* hero receipt: lags the scroll (parallax), floats, and tilts toward the pointer */
+.hero-visual { perspective: 1000px; }
+.float { animation: float 7s ease-in-out 1.2s infinite; }
+@keyframes float { 50% { transform: translateY(-9px); } }
+.tilt { transition: transform .5s var(--ease-out); transform-style: preserve-3d; }
+.receipt { box-shadow: 0 40px 90px -40px rgb(77 141 255 / .45), 0 1px 0 rgb(255 255 255 / .04) inset; }
+.magnet { transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .16s var(--ease-out), translate .35s var(--ease-out); }
+
+/* lists come in item by item, quicker toward the end */
+html.js .stagger > * { opacity: 0; translate: 0 14px; filter: blur(3px);
+  transition: opacity .55s ease var(--d, 0s), translate .7s var(--ease-out) var(--d, 0s), filter .55s ease var(--d, 0s); }
+html.js .stagger.in > * { opacity: 1; translate: none; filter: none; }
+html.js .stagger.in > :nth-child(2) { --d: 70ms; } html.js .stagger.in > :nth-child(3) { --d: 130ms; }
+html.js .stagger.in > :nth-child(4) { --d: 180ms; } html.js .stagger.in > :nth-child(5) { --d: 220ms; }
+html.js .stagger.in > :nth-child(6) { --d: 250ms; }
 @keyframes rise { from { opacity: 0; transform: translateY(var(--y, 8px)); filter: blur(4px); } }
 
 /* section heads and the realm flow enter once, as they scroll in */
@@ -220,8 +274,8 @@ html.js .realm.bug.in { --d: 240ms; }
 pre .ln { transition: opacity .2s ease, background-color .2s ease; }
 pre.focusing .ln:not(.focus) { opacity: .35; }
 pre .ln.focus { background: color-mix(in srgb, var(--v1) 14%, transparent); }
-.notes div { transition: opacity .2s ease; }
-.notes.focusing div:not(.focus) { opacity: .45; }
+.notes div > * { transition: opacity .2s ease; }
+.notes.focusing div:not(.focus) > * { opacity: .45; }
 .notes div[data-line] { cursor: default; }
 
 /* the segmented diff switch: one background slides to the chosen pair */
@@ -270,16 +324,18 @@ pre .ln.focus { background: color-mix(in srgb, var(--v1) 14%, transparent); }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
-  html.js .head > *, html.js .flow > *, html.js .realm.bug { opacity: 1; translate: none; filter: none; }
+  html.js .head > *, html.js .flow > *, html.js .realm.bug, html.js .stagger > * { opacity: 1; translate: none; filter: none; }
+  .brand .disc { transform: none; }
 }
 </style>
 </head>
 <body>
+<div class="bg" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
 
 <header class="bar">
   <div class="wrap">
     <a class="brand" href="#top" aria-label="Molt, back to top">
-      <svg viewBox="16 26 64 44" aria-hidden="true"><circle cx="38" cy="48" r="17" fill="none" stroke="#4d8dff" stroke-width="5"/><circle cx="58" cy="48" r="17" fill="#62d0ff"/></svg>
+      <svg viewBox="16 26 64 44" aria-hidden="true"><circle class="ring" cx="38" cy="48" r="17" fill="none" stroke="#4d8dff" stroke-width="5"/><circle class="disc" cx="58" cy="48" r="17" fill="#62d0ff"/></svg>
       molt
     </a>
     <nav aria-label="Sections">
@@ -294,7 +350,7 @@ pre .ln.focus { background: color-mix(in srgb, var(--v1) 14%, transparent); }
       <a href="?net=mainnet" data-net="mainnet">Mainnet</a>
       <a href="?net=onyx" data-net="onyx">Onyx</a>
     </div>
-    <a class="btn primary small" href="#try">Try it</a>
+    <a class="btn primary small magnet" href="#try">Try it</a>
   </div>
 </header>
 
@@ -302,19 +358,21 @@ pre .ln.focus { background: color-mix(in srgb, var(--v1) 14%, transparent); }
   <div class="wrap">
     <div class="hero">
       <div>
-        <h1>Realm upgrades that keep their state.</h1>
+        <h1 class="kinetic"><span class="sr">Realm upgrades that keep their state.</span><span aria-hidden="true"><span class="w">Realm</span> <span class="w">upgrades</span> <span class="w">that</span> <span class="w">keep</span> <span class="w">their</span> <span class="w cycle" id="cycle"><span>state.</span></span></span></h1>
         <p class="sub">Molt moves records and coins to the next version, checked on chain.</p>
         <div class="actions">
-          <a class="btn primary" href="#try">Run the v1 to v2 move</a>
+          <a class="btn primary magnet" href="#try">Run the v1 to v2 move</a>
           <a class="btn" href="https://github.com/KingClaszzz/molt">Read the code</a>
         </div>
       </div>
+      <div class="hero-visual" id="hero-visual"><div class="float"><div class="tilt" id="tilt">
       <div class="panel receipt" aria-live="polite">
         <div class="panel-top"><span>jar/v0 to jar/v1</span><span class="mono" id="h-height">Onyx</span></div>
         <p class="verdict" id="r-head">Reading Onyx…</p>
         <dl id="r-rows"></dl>
         <p class="empty" id="r-empty" hidden>The full demo has run on a local node: 30 transactions, each with the result we expected, refusals included. <a href="https://github.com/KingClaszzz/molt/blob/main/docs/evidence/dev.md">Read the log</a>.</p>
       </div>
+      </div></div></div>
     </div>
   </div>
 
@@ -324,7 +382,7 @@ pre .ln.focus { background: color-mix(in srgb, var(--v1) 14%, transparent); }
         <h2>Each new version of a realm starts empty.</h2>
         <p class="lead">On Gno, a realm's next version is a new package path with no state. Today the deployer copies records over with their own key, and users trust that the copy is complete and that every coin arrived.</p>
       </div>
-      <dl class="figures">
+      <dl class="figures stagger">
         <div><dt>64</dt><dd>realm names on gno.land mainnet have two or more versions: 15.4% of 416 names, from 6 deployers. One deployer has 51 of them.</dd></div>
         <div><dt>46</dt><dd data-keep>of those were published at least a week apart, so they are upgrades, not quick redeploys. On Onyx, 39 of 358 such names span a week.</dd></div>
         <div><dt>0 of 20</dt><dd>sampled new versions copy the old version's state. 4 keep state in an unversioned base realm, and 1 only reads v0.</dd></div>
@@ -353,7 +411,7 @@ pre .ln.focus { background: color-mix(in srgb, var(--v1) 14%, transparent); }
         <h2>Six calls, and any of them can be refused.</h2>
         <p class="lead">The old version decides who may take its state. The new version does the copying and proves it got everything. Anyone can push the move along, so it never depends on one key.</p>
       </div>
-      <ol class="steps">
+      <ol class="steps stagger">
         <li><span class="n">1</span><span class="fn c-v0">Announce()<span class="who">v0 admin</span></span><p>v0 names its successor and says in one line what changes. Users can still deposit and withdraw.</p></li>
         <li><span class="n">2</span><span class="fn c-v1">Ready()<span class="who">anyone, on v1</span></span><p>v1 checks in with v0 from its own code, so its code must already be on chain. The notice period starts here, not at the announcement.</p></li>
         <li><span class="n">3</span><span class="fn">notice period<span class="who">30 blocks in the demo</span></span><p>Anyone can read the new code and leave. Every attempt to copy is refused until the period ends.</p></li>
@@ -476,7 +534,7 @@ gnokey maketx call \
       </div>
       <div class="code">
 <pre id="code-pre" aria-label="jar/v1 Pull, Ready and Finish"><span class="ln" data-n="53"><span class="k">func</span> <span class="f">Pull</span>(cur realm, max int) int {</span><span class="ln hl" data-n="54">    <span class="k">return</span> snk.Ingest(0, cur, jarv0.Export(cross(cur), max))</span><span class="ln" data-n="55">}</span><span class="ln" data-n="56"> </span><span class="ln" data-n="57"><span class="c">// Ready checks this version in with v0 once v0 has announced it, which</span></span><span class="ln" data-n="58"><span class="c">// starts the notice period. Anyone can call it.</span></span><span class="ln" data-n="59"><span class="k">func</span> <span class="f">Ready</span>(cur realm) {</span><span class="ln hl" data-n="60">    jarv0.CheckIn(cross(cur))</span><span class="ln" data-n="61">}</span><span class="ln" data-n="62"> </span><span class="ln" data-n="63"><span class="c">// Finish seals v0, receives its coins, and opens this version if the count,</span></span><span class="ln" data-n="64"><span class="c">// the digest and the coins match v0's. Anyone can call it.</span></span><span class="ln" data-n="65"><span class="k">func</span> <span class="f">Finish</span>(cur realm) {</span><span class="ln hl" data-n="66">    snk.Finish(0, cur, <span class="k">func</span>() (int, string, int64) { <span class="k">return</span> jarv0.Seal(cross(cur)) })</span><span class="ln" data-n="67">}</span></pre>
-        <div class="notes" id="notes">
+        <div class="notes stagger" id="notes">
           <div data-line="54"><b>Line 54</b><p>v0's <code>Export</code> only answers the announced successor, after the notice. <code>Ingest</code> stores each record, reads it back through v1's own <code>Get</code> in v0's format, and hashes it the way v0 did.</p></div>
           <div data-line="60"><b>Line 60</b><p>The check-in can only come from deployed code. A realm that isn't private can't change after that, so the code users review is the code that runs.</p></div>
           <div data-line="66"><b>Line 66</b><p><code>Finish</code> reads v1's balance, runs <code>Seal</code>, and compares the count, the records v1 holds, the digest, the coins that arrived and what v1 owes its users. Any mismatch panics and reverts the seal.</p></div>
@@ -863,10 +921,81 @@ $("#code-pre").addEventListener("mouseover", e => {
 $("#code-pre").addEventListener("mouseleave", () => focusLine(null));
 
 // Section heads and the realm flow come in once; the nav marks the section in view.
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const finePointer = matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+// Section titles decode from random glyphs once, as they come into view.
+function scramble(el) {
+  el.setAttribute("aria-label", el.textContent);
+  const final = el.textContent, glyphs = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0123456789#/<>";
+  let frame = 0; const total = 28;
+  const tick = () => {
+    const done = Math.floor(final.length * (1 - (1 - frame / total) ** 2));
+    el.textContent = final.slice(0, done) + final.slice(done).replace(/\S/g, () => glyphs[Math.random() * glyphs.length | 0]);
+    if (frame++ < total) requestAnimationFrame(tick); else el.textContent = final;
+  };
+  tick();
+}
+
 const reveal = new IntersectionObserver(es => es.forEach(e => {
-  if (e.isIntersecting) { e.target.classList.add("in"); reveal.unobserve(e.target); }
+  if (!e.isIntersecting) return;
+  e.target.classList.add("in");
+  reveal.unobserve(e.target);
+  const h2 = e.target.matches(".head") && $("h2", e.target);
+  if (h2 && !calm) scramble(h2);
 }), { threshold: .15 });
-document.querySelectorAll(".head, .flow, .realm.bug").forEach(el => reveal.observe(el));
+document.querySelectorAll(".head, .flow, .realm.bug, .stagger").forEach(el => reveal.observe(el));
+
+if (!calm) {
+  // The hero's last word cycles through what Molt carries over.
+  const WORDS = ["state.", "records.", "coins."], cyc = $("#cycle");
+  let wi = 0, heroSeen = true;
+  new IntersectionObserver(([e]) => { heroSeen = e.isIntersecting; }).observe($(".hero"));
+  setTimeout(() => setInterval(() => {
+    if (!heroSeen || document.hidden) return;
+    const old = cyc.lastElementChild;
+    old.className = "out";
+    old.addEventListener("animationend", () => old.remove(), { once: true });
+    const n = document.createElement("span");
+    n.className = "in";
+    n.textContent = WORDS[++wi % WORDS.length];
+    cyc.append(n);
+  }, 2800), 1400);
+
+  // Parallax: the background light lags the page, the receipt leads it.
+  const blobs = [...document.querySelectorAll(".bg i")], K = [.18, .1, .22, .14, .2, .12], hv = $("#hero-visual");
+  let queued = false;
+  addEventListener("scroll", () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      const y = scrollY;
+      blobs.forEach((b, i) => { b.style.translate = `0 ${(y * K[i]).toFixed(1)}px`; });
+      if (y < innerHeight * 1.5) hv.style.translate = `0 ${(-y * .12).toFixed(1)}px`;
+      queued = false;
+    });
+  }, { passive: true });
+
+  if (finePointer) {
+    // The receipt tilts toward the pointer.
+    const tilt = $("#tilt");
+    hv.addEventListener("pointermove", e => {
+      const r = hv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+      tilt.style.transform = `rotateX(${(-y * 7).toFixed(2)}deg) rotateY(${(x * 9).toFixed(2)}deg)`;
+    });
+    hv.addEventListener("pointerleave", () => { tilt.style.transform = ""; });
+
+    // Primary buttons lean a few pixels toward the pointer.
+    const clamp = v => Math.max(-6, Math.min(6, v));
+    document.querySelectorAll(".magnet").forEach(b => {
+      b.addEventListener("pointermove", e => {
+        const r = b.getBoundingClientRect();
+        b.style.translate = `${clamp((e.clientX - r.left - r.width / 2) * .2).toFixed(1)}px ${clamp((e.clientY - r.top - r.height / 2) * .3).toFixed(1)}px`;
+      });
+      b.addEventListener("pointerleave", () => { b.style.translate = ""; });
+    });
+  }
+}
 const navLinks = [...document.querySelectorAll(".bar nav a")];
 const spy = new IntersectionObserver(es => es.forEach(e => {
   if (!e.isIntersecting) return;
