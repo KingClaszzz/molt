@@ -653,18 +653,18 @@ gnokey maketx call \
 </footer>
 
 <script>
-// The page is written for Onyx; ?net=mainnet (the default) or ?net=local
+// The page is written for Onyx (the default); ?net=mainnet or ?net=local
 // rewrites its links, commands and labels for that network.
 const NETS = {
   mainnet: { rpc: "https://rpc.gno.land:443", web: "https://gno.land", chain: "gnoland-1", label: "gno.land mainnet", fee: "200000ugnot",
     short: "not deployed", missing: "Not deployed on gno.land mainnet yet." },
   onyx: { rpc: "https://rpc.onyx.testnets.gno.land:443", web: "https://onyx.testnets.gno.land", chain: "onyx-1", label: "Onyx", fee: "1000000ugnot",
-    short: "in review", missing: `Uploaded, and waiting for Onyx's automatic package review, which has stalled since 12 Dec (<a href="https://github.com/gnolang/gno/issues/6527">gnolang/gno#6527</a>).` },
+    short: "not found", missing: "Not found on Onyx." },
   local: { rpc: "http://127.0.0.1:26657", web: "http://127.0.0.1:8888", chain: "dev", label: "local node", fee: "1000000ugnot",
     short: "not deployed", missing: "Not deployed on this node." },
 };
 const q = new URLSearchParams(location.search).get("net");
-const NET_ID = NETS[q] ? q : "mainnet";
+const NET_ID = NETS[q] ? q : "onyx";
 const NET = NETS[NET_ID];
 const RPC = NET.rpc;
 const NS = "gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q";
@@ -687,6 +687,36 @@ const TXS_BY_NET = {
   mainnet: [
   ],
   onyx: [
+    ["save", "jar/v0.Deposit", "demo-alice", true, 6469109, 1866904, "mGs22ifzgOwKi5/gs28+45QZFz4A+3/hWzlxrObSeYE=", ""],
+    ["save", "jar/v0.Deposit", "demo-bob", true, 6410270, 1866905, "51hKQup8lb+5FFh5I+dOdpoIn1pyNKTXUiyDwVzgw9Q=", ""],
+    ["save", "jar/v0.Deposit", "demo-carol", true, 6949269, 1866907, "eGypQHX5AsEOnGPUFCIvnuGNE+TCi/V+cPApMPvDBG8=", ""],
+    ["announce-bug", "jar/v0.Announce", "demo-alice", false, 1364795, 1866908, "W5idUE53dZS475X8BRSoxeg9oe3vHNM9idqGGqqXPhY=", "jar: admin only"],
+    ["announce-bug", "jar/v0.Announce", "molt-dev", true, 4922654, 1866909, "XDDOYumvs8fcykzdm/1UJsEHaL+DSqv6Z60QylCH+0I=", ""],
+    ["announce-bug", "jarbug/v1.Pull", "demo-carol", false, 4345730, 1866910, "8zytCRQ0FrSDysmZrW263NdTy3rQOVYQv1OV0aQKSp4=", "molt: successor has not checked in"],
+    ["announce-bug", "jarbug/v1.Ready", "demo-carol", true, 4617127, 1866911, "5SQWiYtA+gLMKq0DLkrC0L5myXxNvVmPExL874V9Ys8=", ""],
+    ["announce-bug", "jarbug/v1.Pull", "demo-carol", false, 4349425, 1866912, "PcZoSz793bGDPRFc5mg5JhRcCbcx0uMKffVWs5h4Bsc=", "molt: notice period has not ended"],
+    ["bug", "jarbug/v1.Pull", "demo-carol", true, 12782594, 1866944, "49Micv6YRlEG+i0Q+o8zbiPrZnVG1i6R1JJVHD3nl2o=", ""],
+    ["bug", "jar/v0.Withdraw", "demo-bob", false, 3338083, 1866945, "TCZlwvtDABIowY/Nsa1SHbQDFLP1zs4fTZrwuar0wT8=", "molt: frozen while moving to the successor"],
+    ["bug", "jarbug/v1.Finish", "demo-carol", false, 8540301, 1866946, "7k3lCqp/V0C9xAJMsFGMqfpcPJbxngn+TISQJV7DEXQ=", "molt: digest mismatch: sealed df3190baf4e06512a96daf1b7a8dfba8ac002e55d9fc93335e22ffe037827a50, stored 09265f42277ce9ce903ae23e793acc80603e451f1920ec457033524640b068c6"],
+    ["thaw", "jar/v0.Thaw", "demo-carol", true, 4227240, 1867067, "Pqi6RvUfjfXHdt6zEE7nzGVhQRjRCHwoFQrf78SgVdI=", ""],
+    ["thaw", "jar/v0.Announce", "molt-dev", false, 4304751, 1867072, "BsbtLlUG+Q0pnG5vDVqnACvC/AyT6siol9lJ+DfVW9g=", "molt: successor was thawed and cannot be announced again"],
+    ["announce", "jar/v0.Announce", "molt-dev", true, 4974645, 1867075, "akcJjIg851e05kN2JkcJUgcwTgnrLNRn+9sYUDdonf0=", ""],
+    ["announce", "jar/v1.Ready", "demo-carol", true, 4855453, 1867079, "5YA4qkdXTI56R4FhOkqTtOH7gGOjaHxTawawOkqLY/Q=", ""],
+    ["attacks", "jar/v0.Export", "demo-bob", false, 3515397, 1867084, "NCD1tAvvdvfBPvBi0FldHw/ko4hITV3RM+8+klP/I8Q=", "molt: caller is not the announced successor"],
+    ["attacks", "jar/v0.Seal", "demo-bob", false, 3515730, 1867086, "Cfa0Ij9jxbpTzIhhrqArOK08lOSM/kIg7+f8Wvu3mcA=", "molt: caller is not the announced successor"],
+    ["attacks", "jar/v1.Pull", "demo-bob", false, 4585460, 1867088, "xsj37EZpo/PdLZ52DuPRvv4U1BjccVZ6i/HGi4KQPwM=", "molt: notice period has not ended"],
+    ["attacks", "jar/v1.Deposit", "demo-bob", false, 4175524, 1867093, "YiGrIhua8fe7or3vOPsuYNChc4i7jhVGRq7Sez1UAFI=", "molt: not open until the migration finishes"],
+    ["attacks", "jarbug/v1.Pull", "demo-bob", false, 4322331, 1867094, "HRyJhsrCXCDwVDzWzx7WO8p0Z25HfIAl9q1fiNHOouo=", "molt: caller is not the announced successor"],
+    ["attacks", "jar/v1.Announce", "molt-dev", false, 3895270, 1867095, "v+1ez/jJjHcZvWTUawxHWjwQu8f8QyS1R1KDqKKlBXE=", "molt: not open until the migration finishes"],
+    ["pull", "jar/v1.Pull", "demo-carol", true, 13425568, 1867128, "Zi7AGAs4aLAM8j1Of4IbgP6XY0RS8M4r+Ws9OFCKEqQ=", ""],
+    ["pull", "jar/v0.Withdraw", "demo-alice", false, 3340463, 1867129, "8HyeJvmn9N2MvmuKmLafZTZowizbIwFMGMAgctd2GqM=", "molt: frozen while moving to the successor"],
+    ["finish", "jar/v1.Finish", "demo-carol", true, 9069995, 1867130, "XgfCJfa3B2xaQTQ76mKXprpNJeOu7Yg1vKyjcedHOyc=", ""],
+    ["finish", "jar/v0.Withdraw", "demo-alice", false, 3340349, 1867131, "+8NKih/ptsQj0rG9CLfb3aZHqTcd18dalSnzStfvSmk=", "molt: moved to the successor"],
+    ["use", "jar/v1.Withdraw", "demo-bob", true, 7291247, 1867132, "gGdpsauSU8eQANurX7qC/F7kVcCHbHSDDjnOyb2CIs4=", ""],
+    ["use", "jar/v1.SetGoal", "demo-bob", true, 6322620, 1867133, "wVmG2pkeYfryD0FOse3xmCuiCXQEZ7u+VWo6meQRN5I=", ""],
+    ["use", "jar/v1.Deposit", "demo-alice", true, 7477340, 1867134, "oR1vfzGVJON57Md0Ctvmketa6A9zxG/ch2OmZGp7/Tc=", ""],
+    ["next", "jar/v1.Announce", "molt-dev", true, 5255734, 1867135, "Z6XBu2YMmaridABFA+ugEUZrcXQU1ZjLbYMrtHQNqSY=", ""],
+    ["next", "jar/v2.Ready", "demo-bob", true, 5180280, 1867136, "aAdV4s2jZj3xC1xgBc00yntTVoUFx+opeQ+qkIiQXz8=", ""],
   ],
   local: [
     ["save", "jar/v0.Deposit", "demo-alice", true, 6468479, 4, "lsoCmjUll6Nkn1DCZ/nuctJ219U0VkcJbroPHMA/guQ=", ""],

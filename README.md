@@ -16,7 +16,7 @@ own test keys; see [What is staged](#what-is-staged).
 | Network | State |
 |---|---|
 | Local node (`gnodev`) | The whole demo runs end to end: 30 transactions, every one with the outcome it was meant to have. Log: [`docs/evidence/dev.md`](docs/evidence/dev.md) |
-| Onyx testnet (`onyx-1`) | All five packages are deployed and waiting for Onyx's package checker (GPAS) to enable them. The checker has been stopped for every submitter since 12 Dec 05:11 UTC ([gnolang/gno#6527](https://github.com/gnolang/gno/issues/6527)). Deploy log: [`docs/evidence/onyx-1.md`](docs/evidence/onyx-1.md) |
+| Onyx testnet (`onyx-1`) | All five packages are live. The same 30-transaction demo ran there on 15 Dec, blocks 1866904 to 1867136, every one with the outcome it was meant to have. `jar/v2`'s move is left for anyone to run. Log: [`docs/evidence/onyx-1.md`](docs/evidence/onyx-1.md) |
 | gno.land mainnet (`gnoland-1`) | Not deployed yet. The scripts are ready (`CHAIN=mainnet`); deploying costs about 17 GNOT, mostly storage |
 
 ## What it does
@@ -231,6 +231,10 @@ migration.
   `jarbug/v1.Finish` refused with `molt: digest mismatch`, a re-announce of
   the burned jarbug refused, v1 trying to move out before it opened refused,
   and the real move from v0 to v1: 3 jars and 8.5 GNOT, with matching digests.
+- **The same demo on Onyx**: 30 transactions in blocks 1866904 to 1867136,
+  in [`docs/evidence/onyx-1.md`](docs/evidence/onyx-1.md). `jarbug/v1.Finish`
+  was refused with `molt: digest mismatch` at block 1866946, and `jar/v1`
+  took over v0 at block 1867130.
 - **Tests**: 24 unit tests in `p/molt/v0` (codec, digest, every state change
   and refusal, randomized moves, the growing deadline, escaping) and 7
   filetests (the full move, the refusals, every page state, the broken
@@ -397,8 +401,8 @@ scripts/rehearse.sh   # the whole demo on that node, about five minutes
 ```
 
 The status page is one file. Serve `web/` with any static server, for example
-`python -m http.server -d web`. It reads mainnet by default; `?net=onyx`
-reads Onyx.
+`python -m http.server -d web`. It reads Onyx by default; `?net=mainnet`
+reads mainnet.
 
 ### Deploy your own
 
