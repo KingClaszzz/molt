@@ -31,7 +31,7 @@ wait_for() {
 	while [ "$(height_ok)" -lt "$until" ]; do sleep 2; done
 }
 
-run() { bash scripts/demo.sh "$1"; }
+run() { bash scripts/demo.sh "$1" || exit 1; }
 
 run save
 run announce-bug

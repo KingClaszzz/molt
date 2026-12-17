@@ -653,30 +653,36 @@ gnokey maketx call \
 </footer>
 
 <script>
-// The page is written for Onyx (the default); ?net=mainnet or ?net=local
+// The page is written for Onyx; mainnet is the default, and ?net=onyx or ?net=local
 // rewrites its links, commands and labels for that network.
 const NETS = {
   mainnet: { rpc: "https://rpc.gno.land:443", web: "https://gno.land", chain: "gnoland-1", label: "gno.land mainnet", fee: "200000ugnot",
-    short: "not deployed", missing: "Not deployed on gno.land mainnet yet." },
+    short: "not found", missing: "Not found on gno.land mainnet." },
   onyx: { rpc: "https://rpc.onyx.testnets.gno.land:443", web: "https://onyx.testnets.gno.land", chain: "onyx-1", label: "Onyx", fee: "1000000ugnot",
     short: "not found", missing: "Not found on Onyx." },
   local: { rpc: "http://127.0.0.1:26657", web: "http://127.0.0.1:8888", chain: "dev", label: "local node", fee: "1000000ugnot",
     short: "not deployed", missing: "Not deployed on this node." },
 };
 const q = new URLSearchParams(location.search).get("net");
-const NET_ID = NETS[q] ? q : "onyx";
+const NET_ID = NETS[q] ? q : "mainnet";
 const NET = NETS[NET_ID];
+// On mainnet the first jar/v1 move stalled and was thawed, so the demo moved
+// v0 to jar/v3 and then jar/v4 instead (same code as v1 and v2).
+// R rewrites those names in text; it leaves paths like jarbug/v1 and app/v1 alone.
+const R = t => NET_ID !== "mainnet" ? t : t.replace(/\bjar\/v([12])\b/g, (m, n) => "jar/v" + (+n + 2))
+  .replace(/(?<![\w\/.-])v([12])\b(?!\.\d)/g, (m, n) => "v" + (+n + 2));
 const RPC = NET.rpc;
 const NS = "gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q";
 
 if (NET_ID !== "onyx") {
-  const swap = t => t.replaceAll("https://rpc.onyx.testnets.gno.land:443", NET.rpc).replaceAll("https://onyx.testnets.gno.land", NET.web)
+  const swap = t => R(t).replaceAll("https://rpc.onyx.testnets.gno.land:443", NET.rpc).replaceAll("https://onyx.testnets.gno.land", NET.web)
     .replaceAll("onyx-1", NET.chain).replaceAll("-gas-fee 1000000ugnot", "-gas-fee " + NET.fee).replaceAll("Onyx", NET.label);
   const kept = n => n.closest("[data-keep], script");
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT,
     { acceptNode: n => kept(n.parentElement) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
   for (let n; (n = walk.nextNode());) n.nodeValue = swap(n.nodeValue);
   document.querySelectorAll("a[href]").forEach(a => kept(a) || a.setAttribute("href", swap(a.getAttribute("href"))));
+  document.querySelectorAll("input[value]").forEach(i => { i.value = swap(i.value); });
 }
 document.querySelectorAll(".net a").forEach(a => { if (a.dataset.net === NET_ID) a.setAttribute("aria-current", "page"); });
 
@@ -685,6 +691,49 @@ document.querySelectorAll(".net a").forEach(a => { if (a.dataset.net === NET_ID)
 // Fill with: python3 scripts/txs.py docs/evidence/<chain-id>.md
 const TXS_BY_NET = {
   mainnet: [
+    ["save", "jar/v0.Deposit", "demo-alice", true, 6466051, 2342403, "ASoNtQXECT+Y26x1p/4NeCFRAEeFCv0k23si/tcXEgs=", ""],
+    ["save", "jar/v0.Deposit", "demo-bob", true, 6407167, 2342404, "Xs6C8hmxP928m8APFDYwMBGA6qZOlQ4w9QNZa9RKmJ4=", ""],
+    ["save", "jar/v0.Deposit", "demo-carol", true, 6946166, 2342405, "ni3CQe2+OB6d3tgv0ZVn2uEhvcZJbV8oQ1g1SybmU68=", ""],
+    ["announce-bug", "jar/v0.Announce", "demo-alice", false, 1364878, 2342406, "MwWR2Rv0f7P0me6LGISn4TumuiiGkh5jqVw/TxpHNr0=", "jar: admin only"],
+    ["announce-bug", "jar/v0.Announce", "molt-dev", true, 4922799, 2342408, "4t4ydqmWD8Fm2KKEtZbhO/BScL7Bv6QPi6VQCtOPg9Y=", ""],
+    ["announce-bug", "jarbug/v1.Pull", "demo-carol", false, 4345813, 2342409, "2+mM4hkVwm6Tr9/MzPotnh3nyAkXPZ8IBR6Hz7XiiZ0=", "molt: successor has not checked in"],
+    ["announce-bug", "jarbug/v1.Ready", "demo-carol", true, 4617210, 2342411, "lESz8ormIF67VAdWjp1XqsIcGV9e0T/6cQyM4mWG5BY=", ""],
+    ["announce-bug", "jarbug/v1.Pull", "demo-carol", false, 4349508, 2342412, "IG0QGs9HcUm+4p/r74QHT55ghJEgGqnhxV9vFdv3o7c=", "molt: notice period has not ended"],
+    ["bug", "jarbug/v1.Pull", "demo-carol", true, 12715609, 2342444, "wAjRP+A86u9PYMTGyozr+6jbWkolAirX9sLHbc6r8Mo=", ""],
+    ["bug", "jar/v0.Withdraw", "demo-bob", false, 3338156, 2342445, "md4LGEuV8FqRnhocgxHWzp8zOL7FbgUD67IYOG518r8=", "molt: frozen while moving to the successor"],
+    ["bug", "jarbug/v1.Finish", "demo-carol", false, 8537236, 2342446, "hK5UruHOpvlxzeSy2Z41jZrdBTKaYFLM+CJ19KaEdLc=", "molt: digest mismatch: sealed 5a43af1eeeef79947141de62883942daf3eabe7d864bf83a34f75d3c9de11fe4, stored 84bd5368c086f4ec56e87a34b3fd98ed49e50a401b526fa30cebdf008ce41369"],
+    ["thaw", "jar/v0.Thaw", "demo-carol", true, 4227385, 2342568, "IC9sUbOEUuRieyzfcjL/Nmn8tXMqifQhYzr1m6X77j8=", ""],
+    ["thaw", "jar/v0.Announce", "molt-dev", false, 4304834, 2342569, "9p7FvQnUEqw5YBlmIeBtkfUyXKwFr0m1F+NAmQInlWk=", "molt: successor was thawed and cannot be announced again"],
+    ["announce", "jar/v0.Announce", "molt-dev", true, 4974790, 2342570, "hPgKKK5kMBTtbhFKWCu4oksy1xDC5zk1PZ2cTohz5HA=", ""],
+    ["announce", "jar/v1.Ready", "demo-carol", true, 4855522, 2342571, "RuqvUR4+uo/m/2VsaLQh71qkp0UVCa9yp/qiyOtL/B4=", ""],
+    ["attacks", "jar/v0.Export", "demo-bob", false, 3515480, 2342572, "7S6ciOGE8Has+/r+E1ewGNzI9IJ4vG4dith6nDvuNik=", "molt: caller is not the announced successor"],
+    ["attacks", "jar/v0.Seal", "demo-bob", false, 3515813, 2342573, "0PLEA+KX+/jOMGDbmsqteqWAE5864NEzXEhDT/22UZI=", "molt: caller is not the announced successor"],
+    ["attacks", "jar/v1.Pull", "demo-bob", false, 4585543, 2342574, "sRMu+dZpTpxoPhX5Md/4RwvtRt+tDEt0uOf6iboE4Js=", "molt: notice period has not ended"],
+    ["attacks", "jar/v1.Deposit", "demo-bob", false, 4175673, 2342575, "KSwson5YtDhlDYOSmXg/p44AnLZ2WJbfv3LSDckf754=", "molt: not open until the migration finishes"],
+    ["attacks", "jarbug/v1.Pull", "demo-bob", false, 4322414, 2342576, "XaA/J7qOPBnrWO+3H+weCglQqXhBHISl85M8T9vy2Do=", "molt: caller is not the announced successor"],
+    ["attacks", "jar/v1.Announce", "molt-dev", false, 3895353, 2342577, "11khefQ0MdXuoB1Yw86253dFjhBxk0NXSh9yi6dDBhU=", "molt: not open until the migration finishes"],
+    ["pull", "jar/v1.Pull", "demo-carol", true, 13358538, 2342612, "wr9Dsr1jVvAz90PHgfAuoe9FGnaoxOM0+EhM50jpIRI=", ""],
+    ["pull", "jar/v0.Withdraw", "demo-alice", false, 3340536, 2342616, "Lqw5IBTlIL69XAGgkm8oAjkaezXRF6x8xJCIjffUuDk=", "molt: frozen while moving to the successor"],
+    ["finish", "jar/v0.Withdraw", "demo-alice", false, 3340536, 2342620, "8fQNo7nhgYviWhPuY+VY/1GbVCPA0BVYQQOvRPECiaw=", "molt: frozen while moving to the successor"],
+    ["thaw", "jar/v0.Thaw", "demo-carol", true, 4011450, 2343045, "vU2NoLNV3fZFC4qozPxVXy2N1Rke5mZ/rFE31jxF0Qo=", ""],
+    ["thaw", "jar/v0.Announce", "molt-dev", false, 4307244, 2343046, "ysmx3bC+Pc9WAQeFopjuBGDmOb0lBqWjhY905EPNLeY=", "molt: successor was thawed and cannot be announced again"],
+    ["announce", "jar/v0.Announce", "molt-dev", true, 4978253, 2345486, "0GqeL6B2/6jBVNYQ2irywS0epL2wQr+RMTf/TittLyk=", ""],
+    ["announce", "jar/v3.Ready", "demo-carol", true, 4855536, 2345488, "LQcNmBc8oRLlWHR5tN9ATZUFbeHMKAxokd3iftOzF2U=", ""],
+    ["attacks", "jar/v0.Export", "demo-bob", false, 3515480, 2345491, "zIapxactYZL593BdNR1KuVLj3eJ7L+SM5mXIV78+mg0=", "molt: caller is not the announced successor"],
+    ["attacks", "jar/v0.Seal", "demo-bob", false, 3515813, 2345492, "T9neuw0B3haRlUmILFHFUil6ywI+bcTNmpX647e8seo=", "molt: caller is not the announced successor"],
+    ["attacks", "jar/v3.Pull", "demo-bob", false, 4585543, 2345493, "Oi6gLedLOI1aP/Y0lZsryJo9koaXJsyssci1ehD+EsE=", "molt: notice period has not ended"],
+    ["attacks", "jar/v3.Deposit", "demo-bob", false, 4175673, 2345494, "XVCWLWTV1FZZloKW3kvISOK75mNkbi1+841jcTWZnVE=", "molt: not open until the migration finishes"],
+    ["attacks", "jarbug/v1.Pull", "demo-bob", false, 4322414, 2345495, "bLtNjg+jup6i7JsVFnMxur6X+gCDH+nqG2Dv0m8UGP8=", "molt: caller is not the announced successor"],
+    ["attacks", "jar/v3.Announce", "molt-dev", false, 3895322, 2345496, "tJDbgjHS6SPjcxYBgXFr9qeWpBp5tnIuigJIemfnTOE=", "molt: not open until the migration finishes"],
+    ["pull", "jar/v3.Pull", "demo-carol", true, 13358583, 2345529, "+uuZ7j2agYhwLfBHRgY2qh5GTpwTauV9vixag16H2fE=", ""],
+    ["pull", "jar/v0.Withdraw", "demo-alice", false, 3340536, 2345530, "GPfoxED5TlGRgkvkAIU7mEsQlCDyDguD2o/2NHcJCKU=", "molt: frozen while moving to the successor"],
+    ["finish", "jar/v3.Finish", "demo-carol", true, 9063661, 2345531, "98pBNihQtEFwlWj3J0iEQknyKoCn1ktN6s+6HgPk99A=", ""],
+    ["finish", "jar/v0.Withdraw", "demo-alice", false, 3340422, 2345532, "0ToTfq84298z+cdaPZ3cCTJ9HL1kyUWNC5L1856Pb34=", "molt: moved to the successor"],
+    ["use", "jar/v3.Withdraw", "demo-bob", true, 7288144, 2345533, "77QOElna53XMU5FnUOBMsmLOaRgojWRW9u0zCs+sb6Q=", ""],
+    ["use", "jar/v3.SetGoal", "demo-bob", true, 6322693, 2345534, "1uAmzJ+yGDnU3tdIPpR5G062xGM2EMkemqC1LUEFak4=", ""],
+    ["use", "jar/v3.Deposit", "demo-alice", true, 7474237, 2345537, "ru2eF/Jf4jeT4vzIrVMrfqufwU/v5p6n8XF18oaDcuQ=", ""],
+    ["next", "jar/v3.Announce", "molt-dev", true, 5255848, 2345539, "zxO7IhFuhnWhNZEPSGyy5C2gW7UlMu9etwb4s9ng5c4=", ""],
+    ["next", "jar/v4.Ready", "demo-bob", true, 5180363, 2345540, "Euu1PrwJuV4yl2hIav12i4XO30r93whTrv/2FNzRXIo=", ""],
   ],
   onyx: [
     ["save", "jar/v0.Deposit", "demo-alice", true, 6469109, 1866904, "mGs22ifzgOwKi5/gs28+45QZFz4A+3/hWzlxrObSeYE=", ""],
@@ -871,7 +920,7 @@ function receipt(v0, v1) {
   const rows = [["v0", out.state], ["v1", inn.state]];
   if (done) rows.push(["records", `${out.total} sealed, ${inn.count} stored`], ["coins", gnot(inn.coins)],
     ["v0 digest", short(out.digest)], ["v1 digest", short(inn.digest)], ["opened", `block ${inn.openedAt}`]);
-  if (setRows(dl, rows.map(([k, v]) => [k, esc(v)]))) {
+  if (setRows(dl, rows.map(([k, v]) => [R(k), esc(v)]))) {
     [...dl.children].forEach((el, i) => el.style.setProperty("--i", i >> 1));
     dl.classList.add("enter");
     setTimeout(() => dl.classList.remove("enter"), 1000); // so later changes can flash
@@ -881,7 +930,7 @@ function receipt(v0, v1) {
 async function refresh() {
   try {
     const [st, v0, v1, v2, bug] = await Promise.all([rpc("status", {}),
-      move(NS + "/jar/v0"), move(NS + "/jar/v1"), move(NS + "/jar/v2"), move(NS + "/jarbug/v1")]);
+      move(NS + "/jar/v0"), move(NS + R("/jar/v1")), move(NS + R("/jar/v2")), move(NS + "/jarbug/v1")]);
     const h = +st.sync_info.latest_block_height;
     const hh = $("#h-height"), ht = `${NET.label}, block ${h.toLocaleString("en-US")}`;
     if (hh.textContent !== ht) { hh.textContent = ht; replay(hh, "tick"); }
@@ -910,10 +959,10 @@ async function refresh() {
     const out = v0.error ? null : v0.out, inn = v1.error ? null : v1.in;
     const done = out && inn && inn.state === "open";
     const match = done && out.digest === inn.digest;
-    $("#check").innerHTML = done
+    $("#check").innerHTML = R(done
       ? `<span>v0 sealed <span class="mono">${short(out.digest)}</span></span><span>v1 stored <span class="mono">${short(inn.digest)}</span></span>` +
         (match ? `<span class="ok-t">Same digest</span>` : `<span class="bad-t">Different digests</span>`)
-      : "";
+      : "");
 
     // The v1 to v2 move, for the Try it section.
     let now = NET.missing, cls = "";
@@ -923,11 +972,11 @@ async function refresh() {
       else if (o.state === "frozen") { now = `Someone is copying now: ${o.cursor} of ${plural(o.total, "jar")}. Call Finish on v2 when all are copied.`; cls = "warn-t"; }
       else if (o.state === "announced" && o.checkedInAt && h >= o.exportFrom) { now = "Open now. Nobody has started the move yet."; cls = "ok-t"; }
       else if (o.state === "announced" && o.checkedInAt) { now = `The notice period ends in ${plural(o.exportFrom - h, "block")}.`; cls = "warn-t"; }
-      else if (o.state === "live" && o.burned.some(p => p.endsWith("/jar/v2"))) { now = "Someone pulled and did not finish, so v1 was thawed and v2 is burned."; cls = "bad-t"; }
+      else if (o.state === "live" && o.burned.some(p => p.endsWith(R("/jar/v2")))) { now = "Someone pulled and did not finish, so v1 was thawed and v2 is burned."; cls = "bad-t"; }
       else now = "Not announced yet.";
     }
     const tn = $("#try-now");
-    tn.innerHTML = cls ? esc(now) : now;
+    tn.innerHTML = R(cls ? esc(now) : now);
     tn.className = "panel now " + cls;
 
     // Which wallet buttons can succeed now; the chain would refuse the rest.
@@ -984,7 +1033,7 @@ async function showDiff(btn) {
   placeInd(btn);
   const { a, b } = btn.dataset;
   $("#diff").classList.add("swap");
-  const [fa, fb] = await Promise.all([file(NS + "/" + a), file(NS + "/" + b)]).catch(() => [null, null]);
+  const [fa, fb] = await Promise.all([file(NS + "/" + R(a)), file(NS + "/" + R(b))]).catch(() => [null, null]);
   $("#diff").classList.remove("swap");
   if (fa === null || fb === null) {
     $("#diff-note").innerHTML = `Not readable on ${esc(NET.label)} yet. The same files are in the repo under <a href="https://github.com/KingClaszzz/molt/tree/main/r">r/</a>.`;
@@ -1002,8 +1051,8 @@ async function showDiff(btn) {
   });
   if (skipped) html += `<span class="ln gap" data-n="">⋯ ${plural(skipped, "unchanged line")}</span>`;
   const adds = ops.filter(o => o[0] === "+").length, dels = ops.filter(o => o[0] === "-").length;
-  $("#diff-note").innerHTML = `${esc(a)} to ${esc(b)}: ${adds} lines added, ${dels} removed. Line numbers are the new file's, or the old file's on removed lines. ` +
-    `<a href="${NET.web}${NS.slice(8)}/${esc(b.split("/").slice(0, -1).join("/"))}$source">Full source on gnoweb</a>.`;
+  $("#diff-note").innerHTML = `${esc(R(a))} to ${esc(R(b))}: ${adds} lines added, ${dels} removed. Line numbers are the new file's, or the old file's on removed lines. ` +
+    `<a href="${NET.web}${NS.slice(8)}/${esc(R(b).split("/").slice(0, -1).join("/"))}$source">Full source on gnoweb</a>.`;
   $("#diff").innerHTML = html;
 }
 $("#pairs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showDiff(b); });
@@ -1144,6 +1193,10 @@ const spy = new IntersectionObserver(es => es.forEach(e => {
 }), { rootMargin: "-40% 0px -55% 0px" });
 document.querySelectorAll("main section[id]").forEach(s => spy.observe(s));
 
+if (NET_ID === "mainnet") document.querySelectorAll(".tx-src").forEach(p => {
+  p.hidden = false;
+  p.innerHTML = `Only calls that reached a block are listed. The first move on mainnet, to jar/v1, stalled: carol's key ran out of fees before Finish, and v0's deadline passed. Carol thawed v0 at block 2343045, which burned jar/v1, and the move was redone to jar/v3 (same code as jar/v1) and then announced to jar/v4. Log: <a href="https://github.com/KingClaszzz/molt/blob/main/docs/evidence/gnoland-1.md">docs/evidence/gnoland-1.md</a>.`;
+});
 if (TX_NET !== NET_ID) document.querySelectorAll(".tx-src").forEach(p => {
   p.hidden = false;
   p.innerHTML = `The demo has not run on ${esc(NET.label)} yet. These rows are from the full run on a local node with the same code; heights and hashes are local. Log: <a href="https://github.com/KingClaszzz/molt/blob/main/docs/evidence/dev.md">docs/evidence/dev.md</a>.`;
@@ -1153,10 +1206,10 @@ if (TX_NET !== NET_ID) document.querySelectorAll(".tx-src").forEach(p => {
 const TRY = { deposit: false, pull: false, finish: false, thaw: false };
 const SEND = NET_ID === "mainnet" ? 100000 : 1000000; // ugnot; the demo divides by 10 on mainnet
 const CALLS = {
-  deposit: () => ["jar/v1", "Deposit", [$("#w-note").value], SEND + "ugnot", 20e6],
-  pull: () => ["jar/v2", "Pull", ["40"], "", 100e6],
-  finish: () => ["jar/v2", "Finish", [], "", 50e6],
-  thaw: () => ["jar/v1", "Thaw", [], "", 20e6],
+  deposit: () => [R("jar/v1"), "Deposit", [$("#w-note").value], SEND + "ugnot", 20e6],
+  pull: () => [R("jar/v2"), "Pull", ["40"], "", 100e6],
+  finish: () => [R("jar/v2"), "Finish", [], "", 50e6],
+  thaw: () => [R("jar/v1"), "Thaw", [], "", 20e6],
 };
 const WHY = { deposit: "v1 does not take deposits now", pull: "Nothing to pull now", finish: "Pull every jar first", thaw: "Not past the deadline" };
 let account = "", busy = false;
@@ -1166,7 +1219,7 @@ function gate() {
   document.querySelectorAll("[data-act]").forEach(b => {
     const a = b.dataset.act;
     b.disabled = busy || !account || !TRY[a];
-    b.title = !account ? "Connect Adena first" : TRY[a] ? "" : WHY[a];
+    b.title = !account ? "Connect Adena first" : TRY[a] ? "" : R(WHY[a]);
   });
   $('[data-act="thaw"]').closest("li").hidden = !TRY.thaw;
 }
@@ -1288,7 +1341,7 @@ async function inspect(raw) {
   }
 }
 $("#inspect-form").addEventListener("submit", e => { e.preventDefault(); inspect($("#realm-path").value); });
-$("#picks").addEventListener("click", e => { const b = e.target.closest("button"); if (b) inspect(NS + "/" + b.dataset.p); });
+$("#picks").addEventListener("click", e => { const b = e.target.closest("button"); if (b) inspect(NS + "/" + R(b.dataset.p)); });
 const askRealm = new URLSearchParams(location.search).get("realm");
 if (askRealm) inspect(askRealm);
 

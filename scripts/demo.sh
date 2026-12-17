@@ -42,9 +42,9 @@ esac
 
 NS=g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q
 V0=gno.land/r/$NS/jar/v0
-V1=gno.land/r/$NS/jar/v1
+V1=${V1:-gno.land/r/$NS/jar/v1}
 BUG=gno.land/r/$NS/jarbug/v1
-V2=gno.land/r/$NS/jar/v2
+V2=${V2:-gno.land/r/$NS/jar/v2}
 ADMIN=molt-dev
 EVIDENCE=docs/evidence/$CHAINID.md
 # ug <ugnot>: an amount scaled for the chain.
@@ -93,6 +93,11 @@ call() {
 	} >>"$EVIDENCE"
 	echo "$fn as $key: $result (expected $expect)"
 	echo "$out" | grep -E 'GAS USED|HEIGHT|TX HASH|molt:|jar:' | head -5
+	# Stop at the first surprise: later steps depend on this one.
+	if [ "$result" = ok ] && [ "$expect" = fail ] || [ "$result" = refused ] && [ "$expect" = ok ]; then
+		echo "UNEXPECTED: stopping here" >&2
+		exit 3
+	fi
 }
 
 status() {

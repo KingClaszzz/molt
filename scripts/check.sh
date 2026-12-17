@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 
 pkgs=("$@")
 if [ ${#pkgs[@]} -eq 0 ]; then
-	pkgs=(./p/molt/v0 ./r/jar/v0 ./r/jar/v1 ./r/jar/v2)
+	pkgs=(./p/molt/v0 ./r/jar/v0 ./r/jar/v1 ./r/jar/v2 ./r/jar/v3 ./r/jar/v4)
 	[ -d r/jarbug/v1 ] && pkgs+=(./r/jarbug/v1)
 fi
 

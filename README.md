@@ -17,7 +17,7 @@ own test keys; see [What is staged](#what-is-staged).
 |---|---|
 | Local node (`gnodev`) | The whole demo runs end to end: 30 transactions, every one with the outcome it was meant to have. Log: [`docs/evidence/dev.md`](docs/evidence/dev.md) |
 | Onyx testnet (`onyx-1`) | All five packages are live. The same 30-transaction demo ran there on 15 Dec, blocks 1866904 to 1867136, every one with the outcome it was meant to have. `jar/v2`'s move is left for anyone to run. Log: [`docs/evidence/onyx-1.md`](docs/evidence/onyx-1.md) |
-| gno.land mainnet (`gnoland-1`) | Not deployed yet. The scripts are ready (`CHAIN=mainnet`); deploying costs about 17 GNOT, mostly storage |
+| gno.land mainnet (`gnoland-1`) | All packages are live. On 17 Dec `jar/v0` moved to [`jar/v3`](https://gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v3) at block 2345531 with 3 jars and 0.85 GNOT, matching digests. The first try, to `jar/v1`, stalled and was thawed; see [the mainnet run](#the-mainnet-run). `jar/v3` has announced [`jar/v4`](https://gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v4), and that move is left for anyone to run. Log: [`docs/evidence/gnoland-1.md`](docs/evidence/gnoland-1.md) |
 
 ## What it does
 
@@ -235,6 +235,10 @@ migration.
   in [`docs/evidence/onyx-1.md`](docs/evidence/onyx-1.md). `jarbug/v1.Finish`
   was refused with `molt: digest mismatch` at block 1866946, and `jar/v1`
   took over v0 at block 1867130.
+- **On gno.land mainnet**: `jarbug/v1.Finish` was refused with
+  `molt: digest mismatch` at block 2342446, and `jar/v3` took over v0 at
+  block 2345531. Every call is in
+  [`docs/evidence/gnoland-1.md`](docs/evidence/gnoland-1.md).
 - **Tests**: 24 unit tests in `p/molt/v0` (codec, digest, every state change
   and refusal, randomized moves, the growing deadline, escaping) and 7
   filetests (the full move, the refusals, every page state, the broken
@@ -250,7 +254,38 @@ migration.
 | [`r/.../jar/v1`](https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v1) | 1844061 | `aPMosy3XxIbmP/HpHKGvpUV3RFEtgYeKDYcpTMjsYGE=` |
 | [`r/.../jar/v2`](https://onyx.testnets.gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v2) | 1844181 | `rPvD+x6Y3/A/UuF5v7+1c6fucIYiBw0d2ENg+GB0lxw=` |
 
+- **On gno.land mainnet**:
+
+| Package | Height | Transaction |
+|---|---|---|
+| [`p/.../molt/v0`](https://gno.land/p/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/molt/v0) | 2337780 | `glPoTmp0Tnj4S69WUiA2FWU+0GVtXEMKRIi+o2PMAc4=` |
+| [`r/.../jar/v0`](https://gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v0) | 2338705 | `QlYaMcQSPhJ8TuRKVgx4GKRTVwbpWQKyiTismjFFnNQ=` |
+| [`r/.../jar/v1`](https://gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v1) | 2339626 | `m6zAFUO3ry0FHV6gwzvgdMGHLUojUf/1DOrnX6N+yNE=` |
+| [`r/.../jarbug/v1`](https://gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jarbug/v1) | 2340551 | `501QOX2s3WruHc31MmOkReGi0bUFL03DZK8gGQ4xcUM=` |
+| [`r/.../jar/v2`](https://gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v2) | 2341476 | `HvFDsELyIojliHS85aaAiFLUSkadE0gLg2PxgNPdZxc=` |
+| [`r/.../jar/v3`](https://gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v3) | 2343050 | `XrFYVmnjXGfYfnF45xsaAKT6DXAnxAR/j1wTlx1yN1g=` |
+| [`r/.../jar/v4`](https://gno.land/r/g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q/jar/v4) | 2343985 | `6YQli/FcCHAVcKP6fUML2vgjy+M+1IMUwFWFbOfVZvI=` |
+
 The namespace is `g1su6hdx9j3tnrv2vt2yhwguugh73sau3udt9e5q`.
+
+### The mainnet run
+
+The first move on mainnet, from `jar/v0` to `jar/v1`, did not finish.
+`demo-carol` pulled all three jars at block 2342612, which froze v0, but her
+key no longer had enough GNOT for the fee on `Finish` (each pull pays about
+0.8 GNOT in storage). By the time we retried from another key, v0's deadline
+had passed and `Finish` was refused with `molt: migration deadline has passed`.
+
+That is the failure Molt is built for. v0 stayed frozen with every jar and
+coin in it, nothing reached `jar/v1`, and after the deadline carol called
+`Thaw` (block 2343045). v0 reopened, `jar/v1` was burned and can never be
+announced again, and `jar/v2`, which imports it, can no longer take part.
+
+Gno has no way to reuse a package path, so we deployed the same code as
+`jar/v1` and `jar/v2` again under [`r/jar/v3`](r/jar/v3) and
+[`r/jar/v4`](r/jar/v4), and ran the move again. It finished at block 2345531.
+The demo script now stops at the first unexpected result instead of carrying
+on.
 
 ## What is staged
 
@@ -277,7 +312,7 @@ are sent without simulation, so they land in blocks and fail there.
 ## Try it: finish the v1 → v2 move yourself
 
 Once the demo has run on a network, v1 has announced v2 and v2 has checked
-in, and nobody on our side runs the move. You need a few GNOT on that network.
+in (on mainnet these are `jar/v3` and `jar/v4`), and nobody on our side runs the move. You need a few GNOT on that network.
 
 The shortest way is the [status page](https://molt-five.vercel.app/#try):
 connect the [Adena](https://adena.app/) wallet and press the buttons. Each
@@ -375,6 +410,7 @@ p/molt/v0      the package: Source, Sink, digest, codec, Banner, JSON, tests
 r/jar/v0       demo app, first version
 r/jar/v1       second version: adds goals, takes over v0
 r/jar/v2       third version: shows each jar's last change, takes over v1
+r/jar/v3, v4   v1 and v2 again under new paths, for mainnet (see above)
 r/jarbug/v1    a successor that cuts notes, so Molt refuses it
 web/           status page, one static HTML file, no build step
 scripts/       setup, checks, local node, deploy, demo, gas bench, data
@@ -401,8 +437,8 @@ scripts/rehearse.sh   # the whole demo on that node, about five minutes
 ```
 
 The status page is one file. Serve `web/` with any static server, for example
-`python -m http.server -d web`. It reads Onyx by default; `?net=mainnet`
-reads mainnet.
+`python -m http.server -d web`. It reads mainnet by default; `?net=onyx`
+reads Onyx.
 
 ### Deploy your own
 
