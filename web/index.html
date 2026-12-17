@@ -758,7 +758,7 @@ const TXS = TXS_BY_NET[TX_NET];
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const gnot = u => (u / 1e6).toLocaleString("en-US", { maximumFractionDigits: 6 }) + " GNOT";
-const short = d => d ? d.slice(0, 10) + "…" + d.slice(-6) : "–";
+const short = d => d ? esc(d.slice(0, 10) + "…" + d.slice(-6)) : "–";
 const rel = p => p.replace(NS + "/", "");
 const plural = (n, w) => n.toLocaleString("en-US") + " " + w + (n === 1 ? "" : "s");
 
@@ -1227,6 +1227,16 @@ document.querySelectorAll("[data-act]").forEach(b => b.addEventListener("click",
 
 // Inspect: read Move() from any realm path and show both sides of its moves.
 const REALM = /^gno\.land\/r\/[a-z0-9_\/.]{1,240}$/;
+// Any realm can answer Move(), so its JSON is untrusted: keep numbers numbers
+// and strings strings before anything reaches the page.
+const num = x => Number.isFinite(+x) ? +x : 0;
+const str = x => typeof x === "string" ? x : "";
+const clean = o => o && typeof o === "object" ? {
+  state: str(o.state), successor: str(o.successor), predecessor: str(o.predecessor), note: str(o.note), digest: str(o.digest),
+  count: num(o.count), coins: num(o.coins), openedAt: num(o.openedAt), cursor: num(o.cursor), total: num(o.total),
+  movedAt: num(o.movedAt), checkedInAt: num(o.checkedInAt), exportFrom: num(o.exportFrom), thawFrom: num(o.thawFrom),
+  burned: Array.isArray(o.burned) ? o.burned.map(str) : [],
+} : null;
 function card(title, sub, state, [rows, msg]) {
   return `<article class="realm" style="--c: var(--v1)"><header><h3>${title}</h3><span class="role">${sub}</span></header>` +
     `<span class="state" style="--s: ${COLORS[state] || "var(--fg-3)"}">${esc(state)}</span>` +
@@ -1256,14 +1266,15 @@ async function inspect(raw) {
         : `the chain refused to evaluate <code>Move()</code>. ${page}</p>`);
       return;
     }
+    m.in = clean(m.in); m.out = clean(m.out);
     if (!m.in && !m.out) throw new Error("no in or out");
     const h = +st.sync_info.latest_block_height, sides = [];
     if (m.in) {
       // A sink that never opened may have been stopped: its predecessor lists it as burned.
       let state = m.in.state, [rows, msg] = inRows(m.in, "records");
-      if (state !== "open") {
+      if (state !== "open" && REALM.test(m.in.predecessor)) {
         const prev = await move(m.in.predecessor).catch(() => ({}));
-        if (prev.out && prev.out.burned.includes(path)) [state, msg] = ["stopped", "Its predecessor thawed and burned it: this realm can never take over."];
+        if (Array.isArray(prev.out?.burned) && prev.out.burned.includes(path)) [state, msg] = ["stopped", "Its predecessor thawed and burned it: this realm can never take over."];
       }
       sides.push(card("moving in", "Sink", state, [[["from", esc(rel(m.in.predecessor))], ...rows], msg]));
     }
